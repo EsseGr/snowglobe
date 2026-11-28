@@ -1,6 +1,9 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 
+const SNOW_GRAVITY = 0.3;
+const SHAKE_UP = 0.5;
+const SNOW_WOBBLE = 0.0055;
 const R = 1.5;          // glass radius
 const FLOOR = -1.05;    // y of the snow bed (flat edge of the mound)
 const MAX_SNOW = 3000;
@@ -474,7 +477,7 @@ export class Globe {
     for (let i = 0; i < n; i++) {
       const k = i * 3;
       this.vel[k] += (Math.random() - 0.5) * 4 * energy;
-      this.vel[k + 1] += (Math.random() * 3 + 0.5) * energy;
+      this.vel[k + 1] += (Math.random() * 3 + 0.5) * energy * SHAKE_UP;
       this.vel[k + 2] += (Math.random() - 0.5) * 4 * energy;
     }
   }
@@ -556,10 +559,10 @@ export class Globe {
       const k = i * 3;
       const near = p[k + 1] < NEAR_FLOOR;
       if (near && v[k] === 0 && v[k + 1] === 0 && v[k + 2] === 0 && p[k + 1] <= mound(p[k], p[k + 2])) continue;
-      v[k + 1] -= 1.1 * dt;
-      v[k] = v[k] * drag + Math.sin(t * 1.3 + i) * 0.02 * dt * 60;
+      v[k + 1] -= SNOW_GRAVITY * dt;
+      v[k] = v[k] * drag + Math.sin(t * 1.3 + i) * SNOW_WOBBLE * dt * 60;
       v[k + 1] *= drag;
-      v[k + 2] = v[k + 2] * drag + Math.cos(t * 1.1 + i * 1.7) * 0.02 * dt * 60;
+      v[k + 2] = v[k + 2] * drag + Math.cos(t * 1.1 + i * 1.7) * SNOW_WOBBLE * dt * 60;
       p[k] += v[k] * dt; p[k + 1] += v[k + 1] * dt; p[k + 2] += v[k + 2] * dt;
       if (p[k + 1] < NEAR_FLOOR) {
         const g = mound(p[k], p[k + 2]);
@@ -572,7 +575,9 @@ export class Globe {
       if (r > lim) {
         const s = lim / r;
         p[k] *= s; p[k + 1] *= s; p[k + 2] *= s;
-        v[k] *= -0.3; v[k + 1] *= -0.3; v[k + 2] *= -0.3;
+        const nx = p[k] / lim, ny = p[k + 1] / lim, nz = p[k + 2] / lim;
+        const vr = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz;
+        if (vr > 0) { v[k] -= vr * nx; v[k + 1] -= vr * ny; v[k + 2] -= vr * nz; }
       }
     }
     this.points.geometry.attributes.position.needsUpdate = true;

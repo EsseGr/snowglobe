@@ -76,8 +76,27 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v4"', sw)  # bumped from v3: the shell now includes segment.js and the cut-out shape
+        self.assertIn('"snowglobe-v6"', sw)  # bumped from v4 (v5 shipped with the reverted snow code)
         self.assertIn("38vh", read("style.css"))
+
+    def test_slow_snow_constants_and_use(self):
+        g = read("globe.js")
+        self.assertIn("const SNOW_GRAVITY = 0.3;", g)
+        self.assertIn("const SHAKE_UP = 0.5;", g)
+        self.assertIn("const SNOW_WOBBLE = 0.0055;", g)
+        for old in ("1.1 * dt", "0.02 * dt * 60", "*= -0.3"):
+            self.assertNotIn(old, g)
+        step = g[g.index("stepSnow("):]
+        self.assertIn("v[k + 1] -= SNOW_GRAVITY * dt;", step)
+        self.assertEqual(step.count("SNOW_WOBBLE * dt * 60"), 2)
+        shake = g[g.index("shake(energy)"):g.index("stepSnow(")]
+        self.assertIn("* energy * SHAKE_UP", shake)
+
+    def test_snow_slides_along_glass(self):
+        g = read("globe.js")
+        self.assertIn("const nx = p[k] / lim, ny = p[k + 1] / lim, nz = p[k + 2] / lim;", g)
+        self.assertIn("const vr = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz;", g)
+        self.assertIn("if (vr > 0) { v[k] -= vr * nx; v[k + 1] -= vr * ny; v[k + 2] -= vr * nz; }", g)
 
     def test_hidden_attribute_wins_over_display_rules(self):
         css = re.sub(r"\s+", " ", read("style.css"))
