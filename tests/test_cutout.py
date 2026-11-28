@@ -254,8 +254,9 @@ class TestClientWiring(unittest.TestCase):
         shell = sw[sw.index("const SHELL"):sw.index(".map(")]
         self.assertNotIn("mediapipe", shell)
         self.assertIn("/static/segment.js", shell)
-        self.assertIn('"snowglobe-v4"', sw)
+        self.assertIn('"snowglobe-v5"', sw)
         self.assertNotIn("snowglobe-v3", sw)
+        self.assertNotIn("snowglobe-v4", sw)
 
     def test_cutout_shape_and_messages(self):
         html, i18n, g = self.read("index.html"), self.read("i18n.js"), self.read("globe.js")
