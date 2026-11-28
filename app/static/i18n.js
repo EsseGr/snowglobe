@@ -31,6 +31,18 @@ export const LANGS = {
     errGeneric: "Κάτι πήγε στραβά.",
     errNotFound: "Η χιονόμπαλα δεν βρέθηκε.",
     errWebgl: "Το WebGL δεν υποστηρίζεται σε αυτή τη συσκευή.",
+    fromLabel: "Από",
+    fromPlaceholder: "Το όνομά σου (προαιρετικό)",
+    giftFrom: "Δώρο από {name}",
+    giftAnon: "Ένα δώρο για σένα",
+    wipeHint: "Σκούπισε την παγωνιά",
+    saveShelf: "Αποθήκευση στο ράφι",
+    savedShelf: "Αποθηκεύτηκε",
+    errSave: "Δεν ήταν δυνατή η αποθήκευση σε αυτή τη συσκευή.",
+    shelf: "Ράφι",
+    shelfEmpty: "Το ράφι είναι άδειο",
+    unknownSender: "Άγνωστος αποστολέας",
+    newGlobe: "Νέα χιονόμπαλα",
   },
   en: {
     _name: "English",
@@ -62,6 +74,18 @@ export const LANGS = {
     errGeneric: "Something went wrong.",
     errNotFound: "Snowglobe not found.",
     errWebgl: "WebGL is not supported on this device.",
+    fromLabel: "From",
+    fromPlaceholder: "Your name (optional)",
+    giftFrom: "A gift from {name}",
+    giftAnon: "A gift for you",
+    wipeHint: "Wipe off the frost",
+    saveShelf: "Save to shelf",
+    savedShelf: "Saved",
+    errSave: "Could not save on this device.",
+    shelf: "Shelf",
+    shelfEmpty: "The shelf is empty",
+    unknownSender: "Unknown sender",
+    newGlobe: "New snowglobe",
   },
 };
 
@@ -83,5 +107,6 @@ export function setLang(code) {
   localStorage.setItem("sg-lang", code);
   document.documentElement.lang = code;
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   document.title = t("title");
 }

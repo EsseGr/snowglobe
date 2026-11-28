@@ -14,10 +14,15 @@
 </head>
 <body>
   <canvas id="stage"></canvas>
+  <canvas id="frost" hidden></canvas>
 
   <header class="bar">
     <h1 data-i18n="title">Snowglobe</h1>
-    <select id="lang" aria-label="Language"></select>
+    <nav class="links">
+      <a id="shelfLink" href="%BASE%/shelf" data-i18n="shelf"></a>
+      <a id="homeLink" href="%BASE%/" data-i18n="newGlobe" hidden></a>
+      <select id="lang" aria-label="Language"></select>
+    </nav>
   </header>
 
   <div id="stack" class="stack">
@@ -29,6 +34,10 @@
     <label class="file">
       <span data-i18n="choosePhoto"></span>
       <input id="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    </label>
+
+    <label><span data-i18n="fromLabel"></span>
+      <input id="from" type="text" maxlength="40" autocomplete="off" data-i18n-placeholder="fromPlaceholder">
     </label>
 
     <label><span data-i18n="shape"></span>
@@ -64,6 +73,15 @@
     </div>
     <p id="status" class="status" role="status"></p>
   </section>
+
+  <section id="gift" class="gift" hidden>
+    <p id="giftTitle" class="gift-title"></p>
+    <p id="giftHint" class="gift-hint" data-i18n="wipeHint"></p>
+    <button id="save" class="primary" hidden data-i18n="saveShelf"></button>
+    <p id="giftStatus" class="gift-hint" role="status"></p>
+  </section>
+
+  <section id="shelf" class="shelf" hidden></section>
 
   <script type="module" src="%BASE%/static/app.js"></script>
 </body>

@@ -92,6 +92,61 @@ class TestUpload(Base):
         self.assertIn(r.status, (400, 411))
 
 
+class TestSender(Base):
+    def cfg(self, **extra):
+        r, data = self.upload(config=dict(extra))
+        if r.status != 201:
+            return r.status, None
+        gid = json.loads(data)["id"]
+        return 201, json.loads(self.req("GET", "/api/globes/" + gid)[1])["config"]
+
+    def test_roundtrip(self):
+        status, cfg = self.cfg(**{"from": "Μαρία"})
+        self.assertEqual((status, cfg["from"]), (201, "Μαρία"))
+
+    def test_cleaned(self):
+        status, cfg = self.cfg(**{"from": "  Ann\u202e \x00 \n  Lee\u200b\ttest "})
+        self.assertEqual(cfg["from"], "Ann Lee test")
+
+    def test_truncated_to_40(self):
+        self.assertEqual(self.cfg(**{"from": "α" * 100})[1]["from"], "α" * 40)
+        self.assertEqual(self.cfg(**{"from": "🎁" * 60})[1]["from"], "🎁" * 40)
+        self.assertEqual(self.cfg(**{"from": "a" * 39 + " " + "b" * 10})[1]["from"], "a" * 39)
+
+    def test_empty_means_absent(self):
+        for v in ("", "   ", "\u200b\u202e"):
+            self.assertNotIn("from", self.cfg(**{"from": v})[1], repr(v))
+
+    def test_non_string_rejected(self):
+        for v in (123, [], {}, True, 1.5):
+            self.assertEqual(self.cfg(**{"from": v})[0], 400, repr(v))
+
+    def test_markup_stays_plain_text(self):
+        self.assertEqual(self.cfg(**{"from": "<script>x</script>"})[1]["from"], "<script>x</script>")
+
+    def test_old_config_unchanged(self):
+        status, cfg = self.cfg()
+        self.assertEqual(cfg, server.DEFAULT_CONFIG)
+        self.assertEqual(self.req("GET", "/g/" + json.loads(self.upload()[1])["id"])[0].status, 200)
+
+    def test_shelf_page(self):
+        r, data = self.req("GET", "/shelf")
+        self.assertEqual(r.status, 200)
+        self.assertNotIn(b"%BASE%", data)
+        self.assertNotIn(b"%VIEW%", data)
+        self.assertIn(b'name="sg-view" content=""', data)
+
+
+class TestShelfBase(Base):
+    opts = {"base_path": "/snow"}
+
+    def test_shelf_with_base(self):
+        r, data = self.req("GET", "/snow/shelf")
+        self.assertEqual(r.status, 200)
+        self.assertIn(b'content="/snow"', data)
+        self.assertEqual(self.req("GET", "/shelf")[0].status, 404)
+
+
 class TestLimits(Base):
     opts = {"max_upload_mb": 0.001}
 
