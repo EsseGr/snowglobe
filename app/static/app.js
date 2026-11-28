@@ -53,6 +53,8 @@ if (typeof ResizeObserver !== "undefined") {
 }
 
 // ---- shake sensors -------------------------------------------------------
+const SHAKE_MIN = 2.5;  // m/s^2 of phone acceleration that counts as a shake
+const SHAKE_REF = 12;   // m/s^2 that gives a shake of energy 1 (a normal shake)
 function startMotion() {
   let last = 0;
   window.addEventListener("devicemotion", (e) => {
@@ -60,7 +62,7 @@ function startMotion() {
     if (!a) return;
     const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0) - (e.acceleration ? 0 : 9.8);
     const now = performance.now();
-    if (mag > 8 && now - last > 150) { last = now; globe.shake(mag / 12); }
+    if (mag > SHAKE_MIN && now - last > 150) { last = now; globe.shake(mag / SHAKE_REF); }
   });
 }
 const motionBtn = $("motion");
