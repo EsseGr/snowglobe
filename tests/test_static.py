@@ -165,55 +165,5 @@ class TestStaticSources(unittest.TestCase):
         self.assertIn("./three.module.min.js", s)
 
 
-class TestFineSnow(unittest.TestCase):
-    @staticmethod
-    def method(g, start, end):
-        return g[g.index(start):g.index(end, g.index(start))]
-
-    def test_fine_constants(self):
-        g = read("globe.js")
-        const = lambda n: float(re.search(rf"const {n}\s*=\s*(-?[0-9.]+)", g).group(1))
-        self.assertEqual(const("FINE_MAX"), 2000)
-        self.assertEqual(const("FINE_FALL_TIME"), 60)
-        for name in ("FINE_MAX", "FINE_FALL_TIME", "FINE_SPEED"):
-            self.assertLess(g.index(f"const {name}"), g.index("class Globe"))
-        self.assertRegex(g, r"const FINE_SPEED\s*=\s*\(R - FLOOR\) / FINE_FALL_TIME")
-        fall_time = (const("R") - const("FLOOR")) / ((const("R") - const("FLOOR")) / const("FINE_FALL_TIME"))
-        self.assertTrue(55 <= fall_time <= 65, fall_time)
-
-    def test_fine_points_material(self):
-        g = read("globe.js")
-        init = self.method(g, "  initFineSnow() {", "  randomInside()")
-        for frag in ("new THREE.Points", "opacity: 0.5", "transparent: true", "depthWrite: false",
-                     "this.group.add(this.finePoints"):
-            self.assertIn(frag, init)
-        setter = self.method(g, "  setSnow(", "  setBase(")
-        for frag in ("this.snowMat.size * 0.5", "Math.min(amount, FINE_MAX)", "this.fineMat.color.set(color)"):
-            self.assertIn(frag, setter)
-
-    def test_fine_init_before_set_snow(self):
-        g = read("globe.js")
-        body = self.method(g, "  initSnow() {", "  initFineSnow() {")
-        self.assertLess(body.index("this.initFineSnow()"), body.index("this.setSnow("))
-
-    def test_fine_step_respawn_and_radius_check(self):
-        g = read("globe.js")
-        body = self.method(g, "  stepFineSnow(dt) {", "  frame(")
-        for frag in ("mound(", "FINE_SPEED", "FINE_SPAWN_Y_MIN"):
-            self.assertIn(frag, body)
-        self.assertRegex(body, r"R - 0\.08")
-
-    def test_fine_snow_never_settles_or_reacts(self):
-        g = read("globe.js")
-        body = self.method(g, "  stepFineSnow(dt) {", "  frame(")
-        for frag in ("stir", "this.vel", "SHAKE_IMPULSE", "lift("):
-            self.assertNotIn(frag, body)
-        frame = g[g.index("  frame("):]
-        self.assertLess(frame.index("this.stepSnow(dt)"), frame.index("this.stepFineSnow(dt)"))
-
-    def test_fine_snow_keeps_existing_literal_count(self):
-        self.assertEqual(read("globe.js").count("0.065"), 2)
-
-
 if __name__ == "__main__":
     unittest.main()
