@@ -1,7 +1,7 @@
 // Caches the static app shell. API and photos always go to the network.
 // The MediaPipe runtime/model (/static/vendor/mediapipe/) is not precached: the fetch handler
 // below stores it on demand, the first time a cut-out is requested.
-const CACHE = "snowglobe-v7";
+const CACHE = "snowglobe-v8";
 const BASE = "%BASE%";
 const SHELL = ["/static/style.css", "/static/app.js", "/static/globe.js", "/static/i18n.js", "/static/segment.js",
   "/static/frost.js", "/static/shelf.js",

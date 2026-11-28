@@ -1,9 +1,9 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { Globe } from "./globe.js";
 import { cutOut } from "./segment.js";
-import { LANGS, pickLang, setLang, t } from "./i18n.js";
+import { LANGS, getLang, pickLang, setLang, t } from "./i18n.js";
 import { initFrost } from "./frost.js";
-import { hasSaved, renderShelf, saveToShelf } from "./shelf.js";
+import { hasSaved, renderShelf, saveToOutbox, saveToShelf } from "./shelf.js";
 
 const meta = (n) => document.querySelector(`meta[name="${n}"]`).content;
 const BASE = meta("sg-base");
@@ -38,7 +38,7 @@ if (IS_SHELF) {
   $("shelfLink").hidden = true;
   $("homeLink").hidden = false;
   $("shelf").hidden = false;
-  rerender = () => renderShelf($("shelf"), { t, base: BASE });
+  rerender = () => renderShelf($("shelf"), { t, base: BASE, lang: getLang() });
   rerender();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => {});
@@ -139,6 +139,7 @@ function initGift(from) {
     $("giftHint").hidden = true;
     $("save").hidden = false;
     $("save").disabled = saved();
+    $("makeOwn").hidden = false;
   };
   $("save").addEventListener("click", () => {
     if (saveToShelf(id, from)) { draw(); $("save").disabled = true; $("giftStatus").textContent = ""; }
@@ -279,6 +280,8 @@ function initEditor() {
       });
       if (!res.ok) throw new Error(String(res.status));
       const { url } = await res.json();
+      const m = /\/g\/([A-Za-z0-9_-]{16,64})\/?$/.exec(url);
+      if (m) saveToOutbox(m[1], readConfig().from);  // best effort: the link already exists
       $("link").value = new URL(url, location.origin).href;
       $("result").hidden = false;
       status("done");

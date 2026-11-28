@@ -43,6 +43,12 @@ export const LANGS = {
     shelfEmpty: "Το ράφι είναι άδειο",
     unknownSender: "Άγνωστος αποστολέας",
     newGlobe: "Νέα χιονόμπαλα",
+    tabReceived: "Ληφθέντα",
+    tabOutbox: "Εξερχόμενα",
+    outboxEmpty: "Δεν έχεις στείλει ακόμα χιονόμπαλα από αυτή τη συσκευή",
+    copyLink: "Αντιγραφή συνδέσμου",
+    shareLink: "Κοινοποίηση",
+    makeOwn: "Φτιάξε κι εσύ μία",
   },
   en: {
     _name: "English",
@@ -86,6 +92,12 @@ export const LANGS = {
     shelfEmpty: "The shelf is empty",
     unknownSender: "Unknown sender",
     newGlobe: "New snowglobe",
+    tabReceived: "Received",
+    tabOutbox: "Sent",
+    outboxEmpty: "You haven't sent any snowglobes from this device yet",
+    copyLink: "Copy link",
+    shareLink: "Share",
+    makeOwn: "Make one too",
   },
 };
 
@@ -100,6 +112,8 @@ export function pickLang(defaultLang) {
 export function t(key) {
   return (LANGS[current] && LANGS[current][key]) || LANGS.en[key] || key;
 }
+
+export function getLang() { return current; }
 
 export function setLang(code) {
   if (!LANGS[code]) code = "en";

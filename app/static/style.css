@@ -53,8 +53,17 @@ body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display
   max-width: 640px; margin: 0 auto; }
 .shelf-group h2 { margin: 18px 0 6px; font-size: 1.05rem; overflow-wrap: anywhere; }
 .shelf-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.shelf-group a { display: block; padding: 10px 12px; border-radius: 10px; background: #26396b; color: #eef3ff;
+.shelf-group a, .outbox a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #26396b; color: #eef3ff;
   text-decoration: none; }
+.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: #1b2a52; flex: none; }
+.tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.tabs button { flex: 1; }
+.tabs button.active { background: #3d6bff; border-color: #3d6bff; font-weight: 600; }
+.outbox { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.outbox li { display: flex; align-items: center; gap: 6px; }
+.outbox li a { flex: 1; min-width: 0; }
+#makeOwn { display: inline-block; text-decoration: none; text-align: center; color: #fff; padding: 10px 16px;
+  border-radius: 10px; background: #3d6bff; font-weight: 600; }
 .shelf-empty { text-align: center; opacity: .8; margin-top: 30vh; }
 
 @media (prefers-reduced-motion: reduce) {
