@@ -76,8 +76,27 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v5"', sw)  # bumped from v4 (snow rework changed globe.js/app.js); earlier: v3 -> the shell now includes segment.js and the cut-out shape
+        self.assertIn('"snowglobe-v6"', sw)  # bumped from v4 (v5 shipped with the reverted snow code)
         self.assertIn("38vh", read("style.css"))
+
+    def test_slow_snow_constants_and_use(self):
+        g = read("globe.js")
+        self.assertIn("const SNOW_GRAVITY = 0.3;", g)
+        self.assertIn("const SHAKE_UP = 0.5;", g)
+        self.assertIn("const SNOW_WOBBLE = 0.0055;", g)
+        for old in ("1.1 * dt", "0.02 * dt * 60", "*= -0.3"):
+            self.assertNotIn(old, g)
+        step = g[g.index("stepSnow("):]
+        self.assertIn("v[k + 1] -= SNOW_GRAVITY * dt;", step)
+        self.assertEqual(step.count("SNOW_WOBBLE * dt * 60"), 2)
+        shake = g[g.index("shake(energy)"):g.index("stepSnow(")]
+        self.assertIn("* energy * SHAKE_UP", shake)
+
+    def test_snow_slides_along_glass(self):
+        g = read("globe.js")
+        self.assertIn("const nx = p[k] / lim, ny = p[k + 1] / lim, nz = p[k + 2] / lim;", g)
+        self.assertIn("const vr = v[k] * nx + v[k + 1] * ny + v[k + 2] * nz;", g)
+        self.assertIn("if (vr > 0) { v[k] -= vr * nx; v[k + 1] -= vr * ny; v[k + 2] -= vr * nz; }", g)
 
     def test_hidden_attribute_wins_over_display_rules(self):
         css = re.sub(r"\s+", " ", read("style.css"))
@@ -122,137 +141,10 @@ class TestStaticSources(unittest.TestCase):
         self.assertIn("plaque.add(frame, pic, back)", body)
         self.assertNotIn("MeshPhongMaterial({ color: 0xf2e6c9", body)
 
-    def test_snow_constants_and_slow_fall(self):
-        g = read("globe.js")
-        const = lambda n: float(re.search(rf"const {n}\s*=\s*([0-9.]+)", g).group(1))
-        for name in ("SNOW_GRAVITY", "SNOW_DRAG", "FLOW_STRENGTH", "STIR_STRENGTH", "STIR_RADIUS",
-                     "SHAKE_IMPULSE", "SHAKE_SIDE", "STIR_UPWARD", "FALL_VARIATION"):
-            self.assertLess(g.index(f"const {name}"), g.index("class Globe"))
-        self.assertEqual(const("FALL_VARIATION"), 0.3)
-        fall_time = 2.3 * const("SNOW_DRAG") / const("SNOW_GRAVITY")
-        self.assertTrue(15 <= fall_time <= 20, fall_time)  # was 20-30 s; the task asks for ~15-20 s
-
-    def test_snow_current_and_lift(self):
-        g = read("globe.js")
-        body = g[g.index("stepSnow(dt)"):g.index("frame(now)")]
-        for frag in ("FLOW_STRENGTH", "LIFT_SLICE", "LIFT_MIN", "fall[i]", "phase[i]", "stirOn"):
-            self.assertIn(frag, body)
-        self.assertIn("SNOW_GRAVITY", body)
-
-    def test_pointer_stir_one_finger_rotate_two(self):
-        g = read("globe.js")
-        body = g[g.index("  bindPointer(canvas)"):g.index("// Vertical band")]
-        for frag in ("new Map()", "shiftKey", "button === 2", "contextmenu", "preventDefault", "pointers.size >= 2",
-                     "this.stirAt(", "this.spin"):
-            self.assertIn(frag, body)
-        self.assertNotIn("this.shake(", body)
-        stir = g[g.index("  stirAt("):g.index("  bindPointer(canvas)")]
-        self.assertIn("worldToLocal", stir)
-        self.assertIn("unproject", stir)
-
-    def test_shake_stays_global(self):
-        g = read("globe.js")
-        body = g[g.index("  shake(energy)"):g.index("  stirAt(")]
-        self.assertIn("drawRange.count", body)
-        self.assertIn("SHAKE_IMPULSE", body)
-
-    def test_canvas_keeps_touch_action_none(self):
-        self.assertRegex(read("style.css"), r"touch-action:\s*none")
-
     def test_vendor_script_fetches_room_environment(self):
         s = (STATIC.parent.parent / "scripts" / "vendor-three.sh").read_text()
         self.assertIn("RoomEnvironment.js", s)
         self.assertIn("./three.module.min.js", s)
-
-
-class TestFineSnow(unittest.TestCase):
-    @staticmethod
-    def method(g, start, end):
-        return g[g.index(start):g.index(end, g.index(start))]
-
-    def test_fine_constants(self):
-        g = read("globe.js")
-        const = lambda n: float(re.search(rf"const {n}\s*=\s*(-?[0-9.]+)", g).group(1))
-        self.assertEqual(const("FINE_COUNT"), 600)
-        self.assertEqual(const("FINE_FALL_TIME"), 60)
-        for name in ("FINE_COUNT", "FINE_SIZE", "FINE_FALL_TIME", "FINE_SPEED"):
-            self.assertLess(g.index(f"const {name}"), g.index("class Globe"))
-        self.assertRegex(g, r"const FINE_SPEED\s*=\s*\(R - FLOOR\) / FINE_FALL_TIME")
-        fall_time = (const("R") - const("FLOOR")) / ((const("R") - const("FLOOR")) / const("FINE_FALL_TIME"))
-        self.assertTrue(55 <= fall_time <= 65, fall_time)
-
-    def test_fine_points_material(self):
-        g = read("globe.js")
-        init = self.method(g, "  initFineSnow() {", "  randomInside()")
-        for frag in ("new THREE.Points", "opacity: 0.5", "transparent: true", "depthWrite: false",
-                     "this.group.add(this.finePoints"):
-            self.assertIn(frag, init)
-        setter = self.method(g, "  setSnow(", "  setBase(")
-        self.assertIn("this.fineMat.color.set(color)", setter)  # fine snow only follows the colour now
-
-    def test_fine_draw_range_set_explicitly(self):
-        g = read("globe.js")
-        init = self.method(g, "  initFineSnow() {", "  randomInside()")
-        self.assertIn("size: FINE_SIZE", init)
-        self.assertIn("setDrawRange(0, FINE_COUNT)", init)
-        self.assertLess(init.index("setDrawRange(0, FINE_COUNT)"), init.index("this.group.add(this.finePoints"))
-
-    def test_set_snow_leaves_fine_independent(self):
-        setter = self.method(read("globe.js"), "  setSnow(", "  setBase(")
-        for frag in ("finePoints", "fineMat.size", "FINE_COUNT", "FINE_MAX"):
-            self.assertNotIn(frag, setter)
-        self.assertIn("this.fineMat.color.set(color)", setter)
-        self.assertIn("this.points.geometry.setDrawRange(0, Math.min(amount, MAX_SNOW))", setter)
-
-    def test_shake_height(self):
-        g, a = read("globe.js"), read("app.js")
-        const = lambda s, n: float(re.search(rf"const {n}\s*=\s*(-?[0-9.]+)", s).group(1))
-        base = float(re.search(r"vel\[k \+ 1\] \+= \(([0-9.]+) \+ Math\.random\(\) \* ([0-9.]+)\)", g).group(1))
-        spread = float(re.search(r"vel\[k \+ 1\] \+= \(([0-9.]+) \+ Math\.random\(\) \* ([0-9.]+)\)", g).group(2))
-        imp, drag = const(g, "SHAKE_IMPULSE"), const(g, "SNOW_DRAG")
-        ref = const(a, "SHAKE_REF")
-        energy = 12 / ref
-        self.assertGreaterEqual(base * energy * imp / drag, 1.2)
-        self.assertGreaterEqual((base + spread / 2) * energy * imp / drag, 2.0)
-        mound_h = const(g, "MOUND_H")
-        gentle = const(a, "SHAKE_MIN") / ref
-        self.assertGreater((base + spread / 2) * gentle * imp / drag, mound_h)  # a gentle shake clears the mound on average
-
-    def test_shake_threshold_lowered(self):
-        a = read("app.js")
-        self.assertTrue(1 <= float(re.search(r"const SHAKE_MIN\s*=\s*([0-9.]+)", a).group(1)) < 8)
-        self.assertIn("mag > SHAKE_MIN", a)
-        self.assertIn("globe.shake(mag / SHAKE_REF)", a)
-
-    def test_stir_lifts_above_mound(self):
-        g = read("globe.js")
-        const = lambda n: float(re.search(rf"const {n}\s*=\s*([0-9.]+)", g).group(1))
-        self.assertGreaterEqual(const("STIR_STRENGTH") * const("STIR_UPWARD") / const("SNOW_DRAG"), 2)
-        self.assertGreaterEqual(const("STIR_RADIUS"), 1.0)
-        self.assertIn("STIR_UPWARD", self.method(g, "  stepSnow(", "  stepFineSnow("))
-
-    def test_fine_init_before_set_snow(self):
-        g = read("globe.js")
-        body = self.method(g, "  initSnow() {", "  initFineSnow() {")
-        self.assertLess(body.index("this.initFineSnow()"), body.index("this.setSnow("))
-
-    def test_fine_step_respawn_and_radius_check(self):
-        g = read("globe.js")
-        body = self.method(g, "  stepFineSnow(dt) {", "  frame(")
-        for frag in ("mound(", "FINE_SPEED", "FINE_SPAWN_Y_MIN"):
-            self.assertIn(frag, body)
-        self.assertRegex(body, r"R - 0\.08")
-
-    def test_fine_snow_never_settles_or_reacts(self):
-        g = read("globe.js")
-        body = self.method(g, "  stepFineSnow(dt) {", "  frame(")
-        for frag in ("stir", "this.vel", "SHAKE_IMPULSE", "lift("):
-            self.assertNotIn(frag, body)
-        frame = g[g.index("  frame("):]
-        self.assertLess(frame.index("this.stepSnow(dt)"), frame.index("this.stepFineSnow(dt)"))
-
-    def test_fine_snow_keeps_existing_literal_count(self):
-        self.assertEqual(read("globe.js").count("0.065"), 2)
 
 
 if __name__ == "__main__":
