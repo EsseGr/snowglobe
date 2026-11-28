@@ -20,7 +20,7 @@ const FIT_MARGIN = 16; // px kept free above and below the globe on narrow scree
 const MIN_BAND = 200;   // px; a smaller free band falls back to the full window height
 
 // Snow behaviour. Fall speed settles at about SNOW_GRAVITY / SNOW_DRAG (u/s); the glass is ~2.3 u of fall.
-const SNOW_GRAVITY = 0.4;    // u/s^2 pulling a flake down
+const SNOW_GRAVITY = 0.28;   // u/s^2 pulling a flake down
 const SNOW_DRAG = 3;         // 1/s velocity damping ("glycerine")
 const FALL_VARIATION = 0.3;  // each flake falls at 1 +- this of the nominal speed
 const FLOW_STRENGTH = 0.24;  // u/s peak speed of the always-on convection current
@@ -29,17 +29,13 @@ const FLOW_DRIFT = 0.11;     // rad/s: how fast the current's pattern evolves
 const LIFT_SLICE = 60;       // resting flakes are tested for lift-off 1/LIFT_SLICE per frame
 const LIFT_MIN = 0.13;       // u/s upward current needed to lift a resting flake
 const WOBBLE = 0.035;        // u/s sideways wobble of each flake
-const STIR_STRENGTH = 12;    // u/s^2 push of the finger stir at full finger speed
-const STIR_RADIUS = 1.0;     // u, reach of the finger stir inside the globe
-const STIR_UPWARD = 0.8;     // extra upward push (x strength) on every flake inside the stir, so a swipe lifts snow over the mound
+const STIR_STRENGTH = 1.6;   // u/s^2 push of the finger stir at full finger speed
+const STIR_RADIUS = 0.7;     // u, reach of the finger stir inside the globe
 const STIR_SPEED_REF = 1500; // px/s of finger speed that gives full stir strength
-const SHAKE_IMPULSE = 7;     // u/s of upward speed a shake of energy 1 gives a flake (height ~ v0 / SNOW_DRAG)
-const SHAKE_SIDE = 0.4;      // sideways kick relative to the upward one
+const SHAKE_IMPULSE = 1.7;   // scales the (global) shake kick to offset the higher drag
 
-// Fine snow: a second, thin layer of small translucent flakes that falls forever and ignores shaking
-// and the quantity/size sliders (only the colour follows).
-const FINE_COUNT = 600;      // fixed number of fine flakes
-const FINE_SIZE = 0.0325;    // u, fixed point size
+// Fine snow: a second, thin layer of small translucent flakes that falls forever and ignores shaking.
+const FINE_MAX = 2000;       // most fine flakes drawn
 const FINE_FALL_TIME = 60;   // s to fall from the top of the glass to the snow bed
 const FINE_SPEED = (R - FLOOR) / FINE_FALL_TIME;  // u/s
 const FINE_WOBBLE = 0.01;    // u/s sideways wobble
@@ -394,17 +390,16 @@ export class Globe {
   }
 
   initFineSnow() {
-    this.finePos = new Float32Array(FINE_COUNT * 3);
-    this.finePhase = new Float32Array(FINE_COUNT);
-    for (let i = 0; i < FINE_COUNT; i++) {
+    this.finePos = new Float32Array(FINE_MAX * 3);
+    this.finePhase = new Float32Array(FINE_MAX);
+    for (let i = 0; i < FINE_MAX; i++) {
       this.finePos.set(this.randomInside(), i * 3);
       this.finePhase[i] = Math.random() * Math.PI * 2;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(this.finePos, 3));
-    geo.setDrawRange(0, FINE_COUNT);
     this.fineMat = new THREE.PointsMaterial({ map: dotTexture(), transparent: true, opacity: 0.5,
-      size: FINE_SIZE, depthWrite: false, sizeAttenuation: true });
+      depthWrite: false, sizeAttenuation: true });
     this.finePoints = new THREE.Points(geo, this.fineMat);
     this.finePoints.frustumCulled = false;
     this.finePoints.renderOrder = 2;
@@ -425,6 +420,8 @@ export class Globe {
     this.snowMat.size = 0.065 * size;
     this.snowMat.color.set(color);
     this.snowMat.needsUpdate = true;
+    this.finePoints.geometry.setDrawRange(0, Math.min(amount, FINE_MAX));
+    this.fineMat.size = this.snowMat.size * 0.5;
     this.fineMat.color.set(color);
     this.fineMat.needsUpdate = true;
   }
@@ -527,9 +524,9 @@ export class Globe {
     const n = this.points.geometry.drawRange.count;
     for (let i = 0; i < n; i++) {
       const k = i * 3;
-      this.vel[k] += (Math.random() - 0.5) * 2 * energy * SHAKE_IMPULSE * SHAKE_SIDE;
-      this.vel[k + 1] += (0.6 + Math.random() * 0.8) * energy * SHAKE_IMPULSE;
-      this.vel[k + 2] += (Math.random() - 0.5) * 2 * energy * SHAKE_IMPULSE * SHAKE_SIDE;
+      this.vel[k] += (Math.random() - 0.5) * 4 * energy * SHAKE_IMPULSE;
+      this.vel[k + 1] += (Math.random() * 3 + 0.5) * energy * SHAKE_IMPULSE;
+      this.vel[k + 2] += (Math.random() - 0.5) * 4 * energy * SHAKE_IMPULSE;
     }
   }
 
@@ -690,7 +687,6 @@ export class Globe {
           sx = (st.dx + (st.dy * oz - st.dz * oy) * 2) * w;
           sy = (st.dy + (st.dz * ox - st.dx * oz) * 2) * w;
           sz = (st.dz + (st.dx * oy - st.dy * ox) * 2) * w;
-          sy += STIR_UPWARD * w;
           if (resting) { lift(i); sy += w; }
         }
       }
