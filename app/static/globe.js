@@ -34,6 +34,13 @@ const STIR_RADIUS = 0.7;     // u, reach of the finger stir inside the globe
 const STIR_SPEED_REF = 1500; // px/s of finger speed that gives full stir strength
 const SHAKE_IMPULSE = 1.7;   // scales the (global) shake kick to offset the higher drag
 
+// Fine snow: a second, thin layer of small translucent flakes that falls forever and ignores shaking.
+const FINE_MAX = 2000;       // most fine flakes drawn
+const FINE_FALL_TIME = 60;   // s to fall from the top of the glass to the snow bed
+const FINE_SPEED = (R - FLOOR) / FINE_FALL_TIME;  // u/s
+const FINE_WOBBLE = 0.01;    // u/s sideways wobble
+const FINE_SPAWN_Y_MIN = 0.7 * R;  // respawn height range starts here
+
 // Glass quality: fps thresholds for the fallback to a plain transparent material.
 const FPS_MIN = 30;
 const FPS_WARMUP_MS = 2000;
@@ -378,7 +385,25 @@ export class Globe {
     this.points.frustumCulled = false;
     this.points.renderOrder = 2;
     this.group.add(this.points);
+    this.initFineSnow();
     this.setSnow({ amount: 800, size: 1, color: "#ffffff" });
+  }
+
+  initFineSnow() {
+    this.finePos = new Float32Array(FINE_MAX * 3);
+    this.finePhase = new Float32Array(FINE_MAX);
+    for (let i = 0; i < FINE_MAX; i++) {
+      this.finePos.set(this.randomInside(), i * 3);
+      this.finePhase[i] = Math.random() * Math.PI * 2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(this.finePos, 3));
+    this.fineMat = new THREE.PointsMaterial({ map: dotTexture(), transparent: true, opacity: 0.5,
+      depthWrite: false, sizeAttenuation: true });
+    this.finePoints = new THREE.Points(geo, this.fineMat);
+    this.finePoints.frustumCulled = false;
+    this.finePoints.renderOrder = 2;
+    this.group.add(this.finePoints);
   }
 
   randomInside() {
@@ -395,6 +420,10 @@ export class Globe {
     this.snowMat.size = 0.065 * size;
     this.snowMat.color.set(color);
     this.snowMat.needsUpdate = true;
+    this.finePoints.geometry.setDrawRange(0, Math.min(amount, FINE_MAX));
+    this.fineMat.size = this.snowMat.size * 0.5;
+    this.fineMat.color.set(color);
+    this.fineMat.needsUpdate = true;
   }
 
   setBase(name) {
@@ -697,6 +726,32 @@ export class Globe {
     this.points.geometry.attributes.position.needsUpdate = true;
   }
 
+  // Fine snow: constant slow fall plus a little wobble; a flake that reaches the mound (or the glass
+  // wall) restarts at a random point high inside the globe. No velocity, no resting, no stir.
+  stepFineSnow(dt) {
+    const n = this.finePoints.geometry.drawRange.count;
+    const p = this.finePos, phase = this.finePhase;
+    const t = performance.now() * 0.001;
+    const lim = R - 0.08, top = R - 0.1;
+    for (let i = 0; i < n; i++) {
+      const k = i * 3;
+      const ang = t * 0.9 + phase[i];
+      p[k] += Math.sin(ang) * FINE_WOBBLE * dt;
+      p[k + 1] -= FINE_SPEED * dt;
+      p[k + 2] += Math.cos(ang) * FINE_WOBBLE * dt;
+      const r2 = p[k] * p[k] + p[k + 1] * p[k + 1] + p[k + 2] * p[k + 2];
+      if (p[k + 1] <= mound(p[k], p[k + 2]) || r2 >= lim * lim) {
+        for (;;) {
+          const x = (Math.random() * 2 - 1) * top;
+          const y = FINE_SPAWN_Y_MIN + Math.random() * (top - FINE_SPAWN_Y_MIN);
+          const z = (Math.random() * 2 - 1) * top;
+          if (x * x + y * y + z * z < top * top) { p[k] = x; p[k + 1] = y; p[k + 2] = z; break; }
+        }
+      }
+    }
+    this.finePoints.geometry.attributes.position.needsUpdate = true;
+  }
+
   frame(now) {
     const raw = now - this.last;
     const dt = Math.min(raw / 1000, 0.05);
@@ -706,6 +761,7 @@ export class Globe {
     this.spin *= 0.92;
     if (this.photoMesh && this.shape === "sphere") this.photoMesh.rotation.y += dt * 0.4;
     this.stepSnow(dt);
+    this.stepFineSnow(dt);
     this.renderer.render(this.scene, this.camera);
   }
 }
