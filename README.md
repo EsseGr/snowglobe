@@ -65,3 +65,9 @@ python3 -m unittest discover -s tests -v
 three.js is MIT licensed; its license is kept next to the vendored file in `app/static/vendor/`.
 
 `@mediapipe/tasks-vision` 1.2.3 (Apache-2.0) and the `selfie_multiclass_256x256` model live in `app/static/vendor/mediapipe/` (with `LICENSE` and `MODEL_CARD.md`). They are pinned and re-creatable with `./scripts/vendor-mediapipe.sh`, which verifies the npm sha512 integrity of the tarball and the sha256 of every file, and fails closed. The CSP only gains `'wasm-unsafe-eval'` in `script-src`. The bundle contains an unused telemetry URL (`odml.pa.googleapis.com`); `connect-src 'self'` keeps it from being contacted.
+
+## Gift experience
+
+- The editor has an optional **From** field (sender name, up to 40 characters). It is stored with the globe as plain text; the server strips control and invisible characters and collapses spaces.
+- Opening `/g/<id>` shows the glass frosted; wipe it with a finger or the mouse. At about half cleared it fades away and a **Save to shelf** button appears. Links without a name show "A gift for you".
+- `/shelf` lists the saved globes grouped by sender. The shelf lives only in the recipient's browser (`localStorage`, key `sg-shelf`: id, name, date); nothing about it is sent to the server. Globes already on the shelf open without frost.

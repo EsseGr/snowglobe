@@ -76,7 +76,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v6"', sw)  # bumped from v4 (v5 shipped with the reverted snow code)
+        self.assertIn('"snowglobe-v7"', sw)  # bumped for the gift experience (frost.js, shelf.js); v5 shipped with the reverted snow code
         self.assertIn("38vh", read("style.css"))
 
     def test_slow_snow_constants_and_use(self):
@@ -145,6 +145,71 @@ class TestStaticSources(unittest.TestCase):
         s = (STATIC.parent.parent / "scripts" / "vendor-three.sh").read_text()
         self.assertIn("RoomEnvironment.js", s)
         self.assertIn("./three.module.min.js", s)
+
+
+class TestGiftExperience(test_server.Base):
+    NEW = ("frost.js", "shelf.js")
+
+    def test_new_files_served(self):
+        for f in self.NEW:
+            r, _ = self.req("GET", "/static/" + f)
+            self.assertEqual(r.status, 200, f)
+            self.assertEqual(r.getheader("Content-Type"), "text/javascript")
+        self.assertIn("./frost.js", read("app.js"))
+        self.assertIn("./shelf.js", read("app.js"))
+
+    def test_i18n_keys_match(self):
+        txt = read("i18n.js")
+        el = txt[txt.index("  el: {"):txt.index("  en: {")]
+        en = txt[txt.index("  en: {"):]
+        keys = lambda block: set(re.findall(r"^\s{4}(\w+):", block, re.M))
+        self.assertEqual(keys(el), keys(en))
+        for k in ("fromLabel", "fromPlaceholder", "giftFrom", "giftAnon", "wipeHint", "saveShelf",
+                  "savedShelf", "shelf", "shelfEmpty", "unknownSender"):
+            self.assertIn(k, keys(el))
+        self.assertIn("{name}", re.search(r"giftFrom: \"([^\"]*)\"", el).group(1))
+        self.assertIn("{name}", re.search(r"giftFrom: \"([^\"]*)\"", en).group(1))
+
+    def test_frost_erases_and_threshold(self):
+        f = read("frost.js")
+        self.assertIn("destination-out", f)
+        self.assertIn("REVEAL_AT = 0.5", f)
+        self.assertIn("prefers-reduced-motion", f)
+        self.assertIn("pointermove", f)
+        self.assertIn("pointerdown", f)
+        self.assertNotIn("getImageData", f)  # coverage is tracked on a grid, no pixel read-back
+        css = read("style.css")
+        self.assertRegex(css, r"#frost\s*\{[^}]*touch-action:\s*none")
+
+    def test_no_innerhtml_in_new_code(self):
+        for f in ("frost.js", "shelf.js", "app.js"):
+            self.assertNotIn("innerHTML", read(f), f)
+        self.assertIn("textContent = group.name", read("shelf.js"))
+        self.assertIn('t("giftFrom").replace("{name}", from)', read("app.js"))
+
+    def test_shelf_stores_only_id_name_date(self):
+        s = read("shelf.js")
+        self.assertIn("{ id, from: from || \"\", saved }", s)
+        self.assertEqual(s.count("localStorage.setItem"), 1)
+        self.assertIn('"sg-shelf"', s)
+        self.assertEqual(s.count("try {"), 2)  # load and save are guarded
+
+    def test_service_worker_precaches_new_files(self):
+        sw = read("sw.js")
+        for f in self.NEW:
+            self.assertIn("/static/" + f, sw)
+
+    def test_editor_has_from_field(self):
+        m = re.search(r'<input id="from"[^>]*>', read("index.html"))
+        self.assertIsNotNone(m)
+        self.assertIn('maxlength="40"', m.group(0))
+        self.assertIn("c.from = from", read("app.js"))
+
+    def test_no_cdn_in_new_files(self):
+        for f in self.NEW:
+            txt = read(f).lower()
+            for word in ("cdn", "unpkg", "jsdelivr", "http://", "https://"):
+                self.assertNotIn(word, txt, f)
 
 
 if __name__ == "__main__":

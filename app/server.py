@@ -22,6 +22,7 @@ import secrets
 import sys
 import threading
 import time
+import unicodedata
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -62,8 +63,17 @@ SECURITY_HEADERS = {
 }
 
 
+FROM_MAX = 40
+
+
 class ConfigError(ValueError):
     pass
+
+
+def clean_sender(value):
+    """Plain-text sender name: no control/format/invisible characters, collapsed spaces, at most FROM_MAX chars."""
+    out = "".join(" " if ch.isspace() else ("" if unicodedata.category(ch)[0] == "C" else ch) for ch in value)
+    return " ".join(out.split())[:FROM_MAX].strip()
 
 
 def sniff_image(data):
@@ -134,11 +144,19 @@ def validate_config(raw):
         raise ConfigError("invalid snow.size")
     if not isinstance(color, str) or not COLOR_RE.match(color):
         raise ConfigError("invalid snow.color")
-    return {
+    clean = {
         "shape": shape,
         "base": base,
         "snow": {"amount": amount, "size": float(size), "color": color.lower()},
     }
+    sender = raw.get("from")
+    if sender is not None:
+        if not isinstance(sender, str):
+            raise ConfigError("invalid from")
+        sender = clean_sender(sender)
+        if sender:
+            clean["from"] = sender
+    return clean
 
 
 class RateLimiter:
@@ -268,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_template("index.html", "")
         if path == "/sw.js":
             return self.serve_template("sw.js", "", {"Service-Worker-Allowed": self.server.base_path + "/"})
+        if path == "/shelf":
+            return self.serve_template("index.html", "")
         m = re.match(r"^/g/([^/]+)$", path)
         if m:
             gid = m.group(1)

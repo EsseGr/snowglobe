@@ -2,11 +2,15 @@ import * as THREE from "./vendor/three.module.min.js";
 import { Globe } from "./globe.js";
 import { cutOut } from "./segment.js";
 import { LANGS, pickLang, setLang, t } from "./i18n.js";
+import { initFrost } from "./frost.js";
+import { hasSaved, renderShelf, saveToShelf } from "./shelf.js";
 
 const meta = (n) => document.querySelector(`meta[name="${n}"]`).content;
 const BASE = meta("sg-base");
 const VIEW_ID = meta("sg-view");
 const $ = (id) => document.getElementById(id);
+const IS_SHELF = !VIEW_ID && /\/shelf\/?$/.test(location.pathname);
+let rerender = () => {};  // re-draws text that is built in code when the language changes
 
 function webglOk() {
   try {
@@ -25,7 +29,22 @@ for (const [code, dict] of Object.entries(LANGS)) {
 const lang = pickLang(meta("sg-lang"));
 langSel.value = lang;
 setLang(lang);
-langSel.addEventListener("change", () => setLang(langSel.value));
+langSel.addEventListener("change", () => { setLang(langSel.value); rerender(); });
+
+// ---- shelf mode (no globe, so no WebGL needed) ---------------------------
+if (IS_SHELF) {
+  document.body.classList.add("shelf-page");
+  $("panel").hidden = true;
+  $("shelfLink").hidden = true;
+  $("homeLink").hidden = false;
+  $("shelf").hidden = false;
+  rerender = () => renderShelf($("shelf"), { t, base: BASE });
+  rerender();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => {});
+  }
+  throw new Error("shelf mode");  // stop here: the rest of this file sets up the globe
+}
 
 const status = (key) => { $("status").textContent = key ? t(key) : ""; };
 
@@ -40,6 +59,8 @@ const globe = new Globe($("stage"));
 globe.insets = () => {
   const panel = $("panel");
   const stackBottom = $("stack").getBoundingClientRect().bottom;
+  const gift = $("gift");
+  if (!gift.hidden) return { top: stackBottom, bottom: gift.getBoundingClientRect().top };
   const rect = panel.getBoundingClientRect();
   const panelShown = getComputedStyle(panel).display !== "none";
   // Only a full-width bottom sheet limits the globe; the side panel (>=800px wide) does not.
@@ -50,6 +71,7 @@ if (typeof ResizeObserver !== "undefined") {
   const ro = new ResizeObserver(() => globe.resize());
   ro.observe($("stack"));
   ro.observe($("panel"));
+  ro.observe($("gift"));
 }
 
 // ---- shake sensors -------------------------------------------------------
@@ -77,11 +99,14 @@ if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.request
 
 // ---- settings ------------------------------------------------------------
 function readConfig() {
-  return {
+  const c = {
     shape: $("shape").value,
     base: $("base").value,
     snow: { amount: +$("amount").value, size: +$("size").value, color: $("color").value },
   };
+  const from = $("from").value.trim();
+  if (from) c.from = from;
+  return c;
 }
 function applyConfig(c) {
   globe.setShape(c.shape);
@@ -99,20 +124,56 @@ function placeholder() {
 }
 
 // ---- view mode -----------------------------------------------------------
+function initGift(from) {
+  const id = VIEW_ID;
+  const saved = () => hasSaved(id);
+  const draw = () => {
+    $("giftTitle").textContent = from ? t("giftFrom").replace("{name}", from) : t("giftAnon");
+    $("save").textContent = t(saved() ? "savedShelf" : "saveShelf");
+  };
+  rerender = draw;
+  draw();
+  $("gift").hidden = false;
+  globe.resize();
+  const revealed = () => {
+    $("giftHint").hidden = true;
+    $("save").hidden = false;
+    $("save").disabled = saved();
+  };
+  $("save").addEventListener("click", () => {
+    if (saveToShelf(id, from)) { draw(); $("save").disabled = true; $("giftStatus").textContent = ""; }
+    else $("giftStatus").textContent = t("errSave");
+  });
+  if (saved()) { revealed(); return; }  // second visit: no frost
+  $("frost").hidden = false;
+  initFrost({
+    canvas: $("frost"),
+    getRegion: () => {
+      const { top, bottom } = globe.insets();
+      const size = Math.min(window.innerWidth, bottom - top) * 0.8;
+      return { x: (window.innerWidth - size) / 2, y: top + (bottom - top - size) / 2, size };
+    },
+    onReveal: revealed,
+  });
+}
+
 async function initView() {
   document.body.classList.add("view");
+  let from = null;
   try {
     const res = await fetch(`${BASE}/api/globes/${encodeURIComponent(VIEW_ID)}`);
     if (!res.ok) throw new Error(String(res.status));
     const { config } = await res.json();
     globe.setTexture(await new THREE.TextureLoader().loadAsync(`${BASE}/api/globes/${encodeURIComponent(VIEW_ID)}/photo`));
     applyConfig(config);
+    from = typeof config.from === "string" ? config.from : "";
   } catch {
     document.body.classList.remove("view");
     $("panel").hidden = true;
     $("status").textContent = t("errNotFound");
     $("hint").textContent = t("errNotFound");
   }
+  if (from !== null) initGift(from);
 }
 
 // ---- editor mode ---------------------------------------------------------
