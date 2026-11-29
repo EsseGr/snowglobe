@@ -11,6 +11,7 @@ export const LANGS = {
     stepFigure: "Φιγούρα",
     stepRingBase: "Δαχτυλίδι και Βάση",
     stepSnow: "Χιόνι",
+    stepDone: "Ολοκλήρωση",
     back: "Πίσω",
     next: "Επόμενο",
     engravingDefault: "Καλά Χριστούγεννα",
@@ -66,6 +67,9 @@ export const LANGS = {
     shareFile: "Κοινοποίηση",
     saveFile: "Λήψη",
     shareReady: "Έτοιμο — πάτα «Κοινοποίηση»",
+    recImage: "Εικόνα",
+    shareMore: "Περισσότερες επιλογές",
+    searching: "Αναζήτηση ατόμων",
   },
   en: {
     _name: "English",
@@ -77,6 +81,7 @@ export const LANGS = {
     stepFigure: "Figure",
     stepRingBase: "Ring and Base",
     stepSnow: "Snow",
+    stepDone: "Finish",
     back: "Back",
     next: "Next",
     engravingDefault: "Merry Christmas",
@@ -132,6 +137,9 @@ export const LANGS = {
     shareFile: "Share",
     saveFile: "Download",
     shareReady: "Ready — tap Share",
+    recImage: "Image",
+    shareMore: "More options",
+    searching: "Looking for people",
   },
 };
 
@@ -156,5 +164,6 @@ export function setLang(code) {
   document.documentElement.lang = code;
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAriaLabel)); });
   document.title = t("title");
 }
