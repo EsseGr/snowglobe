@@ -29,11 +29,10 @@
 
   <div id="stack" class="stack">
     <div id="homeStrip" class="home-strip" hidden>
+      <h2 id="homeTitle" class="home-title" data-i18n="yourGlobes"></h2>
       <ul id="homeThumbs" class="home-thumbs"></ul>
-      <a id="homeAll" class="home-all" href="%BASE%/shelf" data-i18n="allGlobes"></a>
     </div>
-    <p id="hint" class="hint" data-i18n="hint"></p>
-    <button id="motion" class="pill" hidden data-i18n="enableMotion"></button>
+    <p id="notice" class="notice"></p>
   </div>
 
   <div id="capture" class="capture" hidden>
@@ -83,7 +82,7 @@
     </section>
 
     <section class="step" data-step="4" hidden>
-      <label class="engraving"><span id="engravingLabel"><span data-i18n="engraving"></span></span>
+      <label class="engraving"><span id="engravingLabel" class="engraving-label"><span data-i18n="engraving"></span></span>
         <input id="engraving" type="text" maxlength="30" autocomplete="off" data-i18n-placeholder="engravingPlaceholder">
       </label>
       <div class="chips" role="radiogroup">
