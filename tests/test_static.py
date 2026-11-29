@@ -392,13 +392,27 @@ class TestEditorSteps(unittest.TestCase):
         for old in ("parts", "partGlass", "partFigure", "partRing", "partBase", "ready"):
             self.assertNotRegex(self.i18n, re.compile(rf"^\s{{4}}{old}:", re.M), old)
 
+    def test_auto_shake_continues_on_finish_step(self):
+        body = self.func_body(self.app, "function showStep")
+        self.assertIn("setAuto(step !== 4)", body)
+        self.assertNotIn("setAuto(step <= 3)", body)
+
+    def test_gift_capture_hidden_until_wiped(self):
+        self.assertRegex(self.html, r'<div id="capture"[^>]*\bhidden\b')
+        gift = self.func_body(self.app, "function initGift")
+        rev = gift[gift.index("const revealed"):gift.index('$("save").addEventListener')]
+        self.assertIn('$("capture").hidden = false', rev)
+        self.assertIn("onReveal: revealed", gift)
+        self.assertIn("if (saved()) { revealed(); return; }", gift)
+        self.assertIn('$("capture").hidden = false', self.func_body(self.app, "function initCaptureMenu"))
+
     def test_steps_focus_the_open_view(self):
         self.assertRegex(self.app, r'STEP_PART = \{ 1: "figure", 2: "figure", 3: "glass", 4: "ring", 5: undefined \}')
         self.assertRegex(self.app, r'STEP_KEY = \{ 1: "stepPhoto", 2: "stepFigure", 3: "stepSnow", 4: "stepRingBase", 5: "stepDone" \}')
         self.assertIn("const STEPS = 5;", self.app)
         body = self.func_body(self.app, "function showStep")
         self.assertIn("globe.setOpen(step === 4)", body)
-        self.assertIn("globe.setAuto(step <= 3)", body)
+        self.assertIn("globe.setAuto(step !== 4)", body)
         self.assertIn('$("next").hidden = step === STEPS', body)
         self.assertIn("globe.focus(STEP_PART[step])", body)
         self.assertIn("${step}/${STEPS}", self.func_body(self.app, "function drawStep"))

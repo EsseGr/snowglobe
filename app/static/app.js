@@ -207,6 +207,7 @@ function initGift(from) {
     $("save").hidden = false;
     $("save").disabled = saved();
     $("makeOwn").hidden = false;
+    $("capture").hidden = false;
   };
   $("save").addEventListener("click", () => {
     if (saveToShelf(id, from)) { draw(); $("save").disabled = true; $("giftStatus").textContent = ""; }
@@ -330,7 +331,7 @@ function showStep(n) {
   $("back").classList.toggle("subtle", step === STEPS);
   $("next").hidden = step === STEPS;
   globe.setOpen(step === 4);   // only the ring/base step takes the globe apart
-  globe.setAuto(step <= 3);    // steps 1-3: closed globe that snows by itself
+  globe.setAuto(step !== 4);   // all steps but 4 (open glass): closed globe that snows by itself
   if (step !== 5) closeCaptureMenu();
   globe.focus(STEP_PART[step]);
   drawStep();
@@ -359,6 +360,7 @@ let closeCaptureMenu = () => {};
 function initCaptureMenu() {
   const menu = $("captureMenu"), more = $("shareMore");
   $("captureSlot").append($("capture"));
+  $("capture").hidden = false;  // the menu's own hidden state controls it here
   $("recPhoto").dataset.i18n = "recImage";
   setLang(getLang());
   menu.setAttribute("role", "menu");
