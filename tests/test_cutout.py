@@ -254,14 +254,15 @@ class TestClientWiring(unittest.TestCase):
         shell = sw[sw.index("const SHELL"):sw.index(".map(")]
         self.assertNotIn("mediapipe", shell)
         self.assertIn("/static/segment.js", shell)
-        self.assertIn('"snowglobe-v9"', sw)
+        self.assertIn('"snowglobe-v10"', sw)
+        self.assertNotIn("snowglobe-v9", sw)
         self.assertNotIn("snowglobe-v8", sw)
         self.assertNotIn("snowglobe-v5", sw)
         self.assertNotIn("snowglobe-v4", sw)
 
     def test_cutout_shape_and_messages(self):
         html, i18n, g = self.read("index.html"), self.read("i18n.js"), self.read("globe.js")
-        self.assertRegex(html, r'<option value="cutout" data-i18n="shapeCutout"')
+        self.assertRegex(html, r'data-kind="shape" data-value="cutout" disabled><span data-i18n="shapeCutout"')
         for text in ('shapeCutout: "Φιγούρες"', 'shapeCutout: "Figures"', 'noPeople: "Δεν βρέθηκαν άτομα"', "segmenting:"):
             self.assertIn(text, i18n)
         for frag in ('"cutout"', "alphaTest: 0.5", "CUT_H = 0.55 * 2 * R", "CUT_SINK", "contactShadowGeometry",

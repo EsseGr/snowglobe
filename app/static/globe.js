@@ -29,6 +29,19 @@ const FPS_WINDOW = 60;
 const FPS_BAD_WINDOWS = 2;
 const FPS_MAX_DT_MS = 250;
 
+// Open view: how far each part moves along y (glass up, base down) and how long the move takes.
+const OPEN_DY = { glass: 0.85, figure: 0.2, ring: -0.2, base: -0.55 };
+const OPEN_SPEED = 3.5;     // 1/s: a full open or close takes ~0.3 s
+const OPEN_DIST = 9.0;      // camera distance on wide screens in the open view (closed: 7.5)
+const TAP_SLOP = 6;         // px: a pointer that moves less than this is a tap, not a drag
+
+// Engraved ring: a metal band that hugs the lower part of the glass, on top of the base.
+const RING_Y0 = BASE_TOP;
+const RING_Y1 = BASE_TOP + 0.26;
+const RING_OUT = 0.09;      // the band stands this far off the glass surface
+const RING_ARC = 2.0;       // radians of ring covered by one copy of the text (front and back)
+const ENGRAVE_W = 1024, ENGRAVE_H = 120;
+
 function canvas2d(w, h) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
@@ -128,6 +141,7 @@ const MATERIALS = {
   black: () => new THREE.MeshStandardMaterial({ color: 0x151515, metalness: 0.1, roughness: 0.6,
     roughnessMap: noiseTexture(190, 110) }),
 };
+const silver = () => new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 1, roughness: 0.22 });
 
 // Stored base value -> materials for [collar, body, foot]. "black" has no stored value (server whitelist).
 const BASES = {
@@ -225,6 +239,42 @@ function contactShadowGeometry(width, depth, z) {
   return geo;
 }
 
+// Radius of the glass sphere at height y, plus an offset.
+const glassR = (y, off) => Math.sqrt(Math.max(0, R * R - y * y)) + off;
+const RING_STEPS = 6;
+const ringYs = Array.from({ length: RING_STEPS + 1 }, (_, i) => RING_Y0 + ((RING_Y1 - RING_Y0) * i) / RING_STEPS);
+
+// Closed lathe profile of the band: outside going up, across the top, inside going down.
+function ringGeometry() {
+  const pts = ringYs.map((y) => [glassR(y, RING_OUT), y]);
+  pts.push(...[...ringYs].reverse().map((y) => [glassR(y, -0.01), y]));
+  pts.push(pts[0]);
+  return latheFrom(pts);
+}
+
+// Only the outer face, over a limited arc; the engraving texture is stretched over it.
+function engravingGeometry() {
+  const pts = ringYs.map((y) => new THREE.Vector2(glassR(y, RING_OUT + 0.004), y));
+  return new THREE.LatheGeometry(pts, 48, -RING_ARC / 2, RING_ARC);
+}
+
+function engravingTexture(text) {
+  const [c, g] = canvas2d(ENGRAVE_W, ENGRAVE_H);
+  let size = 72;
+  const font = (n) => `600 ${n}px system-ui, "Segoe UI", sans-serif`;
+  g.font = font(size);
+  const w = g.measureText(text).width;
+  if (w > ENGRAVE_W * 0.9) { size = Math.max(16, Math.floor((size * ENGRAVE_W * 0.9) / w)); g.font = font(size); }
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const y = ENGRAVE_H / 2 + 2;
+  g.fillStyle = "rgba(255,255,255,0.55)";  // light lip under the cut
+  g.fillText(text, ENGRAVE_W / 2, y + 2);
+  g.fillStyle = "rgba(38,32,26,0.95)";
+  g.fillText(text, ENGRAVE_W / 2, y);
+  return srgb(new THREE.CanvasTexture(c));
+}
+
 function physicalGlass() {
   return new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 1, ior: 1.5, thickness: 0.2,
     roughness: 0.05, clearcoat: 1, side: THREE.FrontSide, depthWrite: false });
@@ -266,25 +316,49 @@ export class Globe {
 
     this.group = new THREE.Group();
     this.scene.add(this.group);
+    // Each part is its own group so the open view can move it and a tap can tell which one was hit.
+    this.parts = {};
+    for (const name of ["glass", "figure", "ring", "base"]) {
+      const part = new THREE.Group();
+      part.userData.part = name;
+      this.group.add(part);
+      this.parts[name] = part;
+    }
+    this.open = false;
+    this.openK = 0;
+    this.onPick = null;
 
     this.shadowTex = shadowTexture();
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6),
       new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, toneMapped: false }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = BASE_BOTTOM + 0.005;
-    this.group.add(shadow);
+    shadow.raycast = () => {};
+    this.parts.base.add(shadow);
 
     this.glassMode = this.renderer.capabilities.isWebGL2 ? "physical" : "simple";
     this.glass = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 32),
       this.glassMode === "physical" ? physicalGlass() : simpleGlass());
     this.glass.renderOrder = 3;
-    this.group.add(this.glass);
+    this.parts.glass.add(this.glass);
     canvas.dataset.glass = this.glassMode;
 
     this.mound = new THREE.Mesh(moundGeometry(),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }));
     this.mound.position.y = FLOOR;
-    this.group.add(this.mound);
+    this.parts.figure.add(this.mound);  // the figure, its snow bed and the flakes are one part
+
+    this.ring = new THREE.Mesh(ringGeometry(), silver());
+    this.engravingMat = new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, metalness: 0.6,
+      roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+    const engraveGeo = engravingGeometry();
+    this.engraving = [0, Math.PI].map((rot) => {
+      const m = new THREE.Mesh(engraveGeo, this.engravingMat);
+      m.rotation.y = rot;
+      m.visible = false;
+      return m;
+    });
+    this.parts.ring.add(this.ring, ...this.engraving);
 
     this.base = new THREE.Group();
     this.baseParts = ["collar", "body", "foot"].map((k) => {
@@ -292,7 +366,7 @@ export class Globe {
       this.base.add(m);
       return m;
     });
-    this.group.add(this.base);
+    this.parts.base.add(this.base);
     this.setBase("wood");
 
     this.photoMesh = null;
@@ -358,7 +432,8 @@ export class Globe {
     this.points = new THREE.Points(geo, this.snowMat);
     this.points.frustumCulled = false;
     this.points.renderOrder = 2;
-    this.group.add(this.points);
+    this.points.raycast = () => {};  // flakes are never picked
+    this.parts.figure.add(this.points);
     this.setSnow({ amount: 800, size: 1, color: "#ffffff" });
   }
 
@@ -387,6 +462,28 @@ export class Globe {
     });
   }
 
+  // Text cut into the ring (empty hides it). Shown in the editor and on the gift page alike.
+  setEngraving(text) {
+    const tex = text ? engravingTexture(text) : null;
+    if (this.engravingMat.map) this.engravingMat.map.dispose();
+    this.engravingMat.map = tex;
+    this.engravingMat.needsUpdate = true;
+    for (const m of this.engraving) m.visible = !!tex;
+  }
+
+  // Open view: the parts slide apart along y (smoothly, or at once with reduced motion).
+  setOpen(on) {
+    this.open = !!on;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) this.openK = this.open ? 1 : 0;
+    this.applyOpen();
+  }
+
+  applyOpen() {
+    const e = this.openK * this.openK * (3 - 2 * this.openK);
+    for (const [name, dy] of Object.entries(OPEN_DY)) this.parts[name].position.y = dy * e;
+    this.applyPose();
+  }
+
   setShape(shape) {
     this.shape = shape === "sphere" || shape === "cutout" ? shape : "plaque";
     this.buildPhoto();
@@ -401,7 +498,7 @@ export class Globe {
 
   buildPhoto() {
     if (this.photoMesh) {
-      this.group.remove(this.photoMesh);
+      this.parts.figure.remove(this.photoMesh);
       this.photoMesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o !== this.photoMesh) o.material.dispose(); });
       this.photoMesh.material && this.photoMesh.material.dispose();
       this.photoMesh = null;
@@ -412,7 +509,7 @@ export class Globe {
     const aspect = img && img.width && img.height ? img.width / img.height : 1;
     if (this.shape === "cutout") {
       this.photoMesh = this.buildCutout(img, aspect);
-      this.group.add(this.photoMesh);
+      this.parts.figure.add(this.photoMesh);
       return;
     }
     // toneMapped:false keeps the photo's colours as uploaded (ACES would wash them out).
@@ -438,7 +535,7 @@ export class Globe {
       plaque.position.y = top - 0.03 + (h + 0.12) / 2;
       this.photoMesh = plaque;
     }
-    this.group.add(this.photoMesh);
+    this.parts.figure.add(this.photoMesh);
   }
 
   // A flat figure with a little thickness: photo layer in front, cream silhouette layers behind it
@@ -483,10 +580,19 @@ export class Globe {
   }
 
   bindPointer(canvas) {
-    let down = false, lx = 0, ly = 0;
-    canvas.addEventListener("pointerdown", (e) => { down = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+    let down = false, lx = 0, ly = 0, sx = 0, sy = 0;
+    canvas.addEventListener("pointerdown", (e) => {
+      down = true; lx = sx = e.clientX; ly = sy = e.clientY; canvas.setPointerCapture(e.pointerId);
+    });
     const end = () => { down = false; };
-    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointerup", (e) => {
+      // A tap (hardly any movement), not the end of a drag or a shake.
+      if (down && this.open && this.onPick && Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP) {
+        const part = this.pick(e.clientX, e.clientY);
+        if (part) this.onPick(part);
+      }
+      end();
+    });
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointermove", (e) => {
       if (!down) return;
@@ -499,6 +605,18 @@ export class Globe {
     });
   }
 
+  // Name of the part under the screen point. The glass shell wraps the others, so anything behind it wins.
+  pick(x, y) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -(((y - r.top) / r.height) * 2 - 1));
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(ndc, this.camera);
+    const hits = rc.intersectObjects(Object.values(this.parts), true);
+    const hit = hits.find((h) => h.object !== this.glass) || hits[0];
+    for (let o = hit && hit.object; o; o = o.parent) if (o.userData.part) return o.userData.part;
+    return null;
+  }
+
   // Vertical band (px) of the window free for the globe; set by the page layout (title, hint, panel).
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
@@ -506,25 +624,44 @@ export class Globe {
     this.camera.aspect = w / h;
     this.camera.fov = 40;
     this.camera.clearViewOffset();
+    this.vw = w; this.vh = h;
     if (w / h < 0.8) {
       const { top, bottom } = this.insets ? this.insets() : { top: 90, bottom: 0.62 * h };
-      this.fitCamera(w, h, top + FIT_MARGIN, bottom - FIT_MARGIN);
+      this.poses = [false, true].map((open) => this.fitCamera(w, h, top + FIT_MARGIN, bottom - FIT_MARGIN, open));
     } else {
-      this.camera.position.set(0, 0.3, 7.5);
-      this.camera.lookAt(0, 0, 0);
+      this.poses = [{ d: 7.5 }, { d: OPEN_DIST }];
     }
-    this.camera.updateProjectionMatrix();
+    this.applyPose();
+  }
+
+  // Camera between the closed and the open framing, following the parts' progress.
+  applyPose() {
+    if (!this.poses) return;
+    const cam = this.camera, [a, b] = this.poses, k = this.openK * this.openK * (3 - 2 * this.openK);
+    const mix = (x, y) => x + (y - x) * k;
+    if (a.offY === undefined) {
+      cam.position.set(0, 0.3, mix(a.d, b.d));
+      cam.lookAt(0, 0, 0);
+      cam.clearViewOffset();
+    } else {
+      cam.position.set(0, 0.8, mix(a.d, b.d));
+      cam.lookAt(0, -0.2, 0);
+      cam.setViewOffset(this.vw, this.vh, 0, mix(a.offY, b.offY), this.vw, this.vh);
+    }
+    cam.updateProjectionMatrix();
   }
 
   // Narrow screens: find the camera distance at which the glass + base fit between yTop and yBottom (px),
-  // projecting the real extreme points so perspective is accounted for, then shift the view into the band.
-  fitCamera(w, h, yTop, yBottom) {
+  // projecting the real extreme points so perspective is accounted for, and the view shift that puts them
+  // into the band. `open` frames the parts at their open-view positions. Returns { d, offY }.
+  fitCamera(w, h, yTop, yBottom, open) {
     const cam = this.camera, v = new THREE.Vector3();
     const pts = [];
     for (let i = 0; i < 64; i++) {
       const a = (i / 64) * Math.PI * 2;
-      pts.push([0, R * Math.sin(a), R * Math.cos(a)], [R * Math.cos(a), 0, R * Math.sin(a)]);
-      pts.push([BASE_MAX_R * Math.cos(a), BASE_BOTTOM, BASE_MAX_R * Math.sin(a)]);
+      const up = open ? OPEN_DY.glass : 0, down = open ? OPEN_DY.base : 0;
+      pts.push([0, up + R * Math.sin(a), R * Math.cos(a)], [R * Math.cos(a), up, R * Math.sin(a)]);
+      pts.push([BASE_MAX_R * Math.cos(a), down + BASE_BOTTOM, BASE_MAX_R * Math.sin(a)]);
     }
     const place = (d) => {
       cam.position.set(0, 0.8, d);
@@ -547,7 +684,7 @@ export class Globe {
     }
     const m = place(hi);
     // Positive offset moves the picture up on screen.
-    cam.setViewOffset(w, h, 0, m.midPx - (yTop + availH / 2), w, h);
+    return { d: hi, offY: m.midPx - (yTop + availH / 2) };
   }
 
   stepSnow(dt) {
@@ -588,6 +725,12 @@ export class Globe {
     const dt = Math.min(raw / 1000, 0.05);
     this.last = now;
     this.perfTick(raw, now);
+    const goal = this.open ? 1 : 0;
+    if (this.openK !== goal) {
+      const step = OPEN_SPEED * dt;
+      this.openK = Math.abs(goal - this.openK) <= step ? goal : this.openK + Math.sign(goal - this.openK) * step;
+      this.applyOpen();
+    }
     this.group.rotation.y += this.spin;
     this.spin *= 0.92;
     if (this.photoMesh && this.shape === "sphere") this.photoMesh.rotation.y += dt * 0.4;

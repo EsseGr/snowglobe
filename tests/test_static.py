@@ -76,7 +76,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v9"', sw)  # bumped for the outbox actions row (shelf.js, style.css)
+        self.assertIn('"snowglobe-v10"', sw)  # bumped for the piece picker, ring and premium badges
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -255,6 +255,65 @@ class TestGiftExperience(test_server.Base):
         self.assertIsNotNone(m)
         self.assertIn('maxlength="40"', m.group(0))
         self.assertIn("c.from = from", read("app.js"))
+
+    def test_dropdowns_replaced_by_part_picker(self):
+        html = read("index.html")
+        self.assertNotRegex(html, r'<select id="shape"')
+        self.assertNotRegex(html, r'<select id="base"')
+        self.assertEqual(re.findall(r"<select\b[^>]*>", html), ['<select id="lang" aria-label="Language">'])
+        for part in ("glass", "figure", "ring", "base"):
+            self.assertRegex(html, rf'<button[^>]*class="part"[^>]*data-part="{part}"')
+        self.assertRegex(html, r'<button[^>]*id="done"[^>]*data-i18n="ready"')
+        m = re.search(r'<input id="engraving"[^>]*>', html)
+        self.assertIsNotNone(m)
+        self.assertIn('maxlength="30"', m.group(0))
+        for v in ("plaque", "sphere", "cutout", "wood", "gold", "ice"):
+            self.assertRegex(html, rf'class="chip"[^>]*data-value="{v}"')
+        a = read("app.js")
+        self.assertNotIn('$("shape")', a)
+        self.assertNotIn('$("base")', a)
+
+    def test_globe_parts_ring_and_open_view(self):
+        g = read("globe.js")
+        for frag in ("setEngraving(", "setOpen(", "Raycaster", "userData.part", "OPEN_DY", "TAP_SLOP",
+                     "prefers-reduced-motion", "fitCamera(w, h, top + FIT_MARGIN, bottom - FIT_MARGIN, open)"):
+            self.assertIn(frag, g)
+        for part in ("glass", "figure", "ring", "base"):
+            self.assertIn(f'"{part}"', g)
+        self.assertIn("Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP", g)  # a drag is not a pick
+        a = read("app.js")
+        self.assertIn("globe.setEngraving(", a)
+        self.assertIn("globe.onPick = showPart", a)
+        self.assertIn("c.engraving = engraving", a)
+        self.assertIn("slice(0, ENGRAVING_MAX)", a)  # counts code points like the server
+        self.assertIn("ENGRAVING_MAX = 30", a)
+
+    def test_premium_not_hardcoded_in_client(self):
+        a = read("app.js")
+        self.assertIn("/api/options", a)
+        for word in ('"gold"', '"ice"', "'gold'", "'ice'"):
+            self.assertNotIn(word, a)
+        self.assertNotIn("premium:", a)  # the client never sends a premium flag
+        self.assertNotIn("innerHTML", a)
+
+    def test_premium_i18n_keys(self):
+        txt = read("i18n.js")
+        el = txt[txt.index("  el: {"):txt.index("  en: {")]
+        en = txt[txt.index("  en: {"):]
+        for k in ("ready", "parts", "partGlass", "partFigure", "partRing", "partBase", "premium", "engraving",
+                  "engravingPlaceholder"):
+            self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+            self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+        for text in ('shapePlaque: "Πινακίδα"', 'baseWood: "Ξύλο"', 'baseIce: "Πάγος"', 'ready: "Έτοιμο"',
+                     'shapePlaque: "Sign"', 'baseWood: "Wood"', 'baseIce: "Ice"', 'premium: "Premium"'):
+            self.assertIn(text, txt)
+
+    def test_gift_page_applies_engraving(self):
+        a = read("app.js")
+        apply_cfg = a[a.index("function applyConfig"):a.index("function placeholder")]
+        self.assertIn("globe.setEngraving(", apply_cfg)
+        view = a[a.index("async function initView"):a.index("// ---- editor mode")]
+        self.assertIn("applyConfig(config)", view)
 
     def test_no_cdn_in_new_files(self):
         for f in self.NEW:

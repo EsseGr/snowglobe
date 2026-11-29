@@ -64,16 +64,31 @@ SECURITY_HEADERS = {
 
 
 FROM_MAX = 40
+ENGRAVING_MAX = 30
+
+# The single place that decides what is premium. Everything not listed is free (plaque, sphere, wood,
+# all snow settings). Served to the client at /api/options so it can show badges without a second copy.
+PREMIUM = {"shape": ["cutout"], "base": ["gold", "ice"], "engraving": True}
 
 
 class ConfigError(ValueError):
     pass
 
 
-def clean_sender(value):
-    """Plain-text sender name: no control/format/invisible characters, collapsed spaces, at most FROM_MAX chars."""
+def clean_text(value, limit):
+    """Plain text: no control/format/invisible characters, collapsed spaces, at most `limit` characters."""
     out = "".join(" " if ch.isspace() else ("" if unicodedata.category(ch)[0] == "C" else ch) for ch in value)
-    return " ".join(out.split())[:FROM_MAX].strip()
+    return " ".join(out.split())[:limit].strip()
+
+
+def clean_sender(value):
+    return clean_text(value, FROM_MAX)
+
+
+def is_premium(config):
+    """True if the (validated) config uses any premium option."""
+    return (config.get("shape") in PREMIUM["shape"] or config.get("base") in PREMIUM["base"]
+            or (PREMIUM["engraving"] and bool(config.get("engraving"))))
 
 
 def sniff_image(data):
@@ -156,6 +171,13 @@ def validate_config(raw):
         sender = clean_sender(sender)
         if sender:
             clean["from"] = sender
+    engraving = raw.get("engraving")
+    if engraving is not None:
+        if not isinstance(engraving, str):
+            raise ConfigError("invalid engraving")
+        engraving = clean_text(engraving, ENGRAVING_MAX)
+        if engraving:
+            clean["engraving"] = engraving
     return clean
 
 
@@ -192,13 +214,13 @@ class Store:
     def _count(self):
         return sum(1 for _ in self.dir.glob("*.json"))
 
-    def create(self, photo, mime, ext, config):
+    def create(self, photo, mime, ext, config, premium=False):
         with self.lock:
             if self._count() >= self.max_globes:
                 return None
             gid = secrets.token_urlsafe(12)
             meta = {"id": gid, "mime": mime, "photo": gid + "." + ext,
-                    "created": int(time.time()), "config": config}
+                    "created": int(time.time()), "config": config, "premium": bool(premium)}
             self._write(self.dir / (gid + "." + ext), photo)
             self._write(self.dir / (gid + ".json"), json.dumps(meta).encode())
             return gid
@@ -308,7 +330,10 @@ class Handler(BaseHTTPRequestHandler):
             meta = self.server.store.meta(gid)
             if not meta:
                 return self.error(404, "not found")
-            return self.send_json(200, {"id": meta["id"], "config": meta["config"]})
+            premium = meta["premium"] if isinstance(meta.get("premium"), bool) else is_premium(meta["config"])
+            return self.send_json(200, {"id": meta["id"], "config": meta["config"], "premium": premium})
+        if path == "/api/options":
+            return self.send_json(200, {"premium": PREMIUM})
         if path == "/manifest.webmanifest":
             return self.serve_template("manifest.webmanifest", "")
         if path.startswith("/static/"):
@@ -405,10 +430,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(415, "file content does not match an allowed image type")
         if config["shape"] == "cutout" and not has_alpha(body, sniffed[0]):
             return self.error(415, "cutout needs a PNG or WebP with transparency")
-        gid = self.server.store.create(body, sniffed[0], sniffed[1], config)
+        premium = is_premium(config)
+        gid = self.server.store.create(body, sniffed[0], sniffed[1], config, premium)
         if gid is None:
             return self.error(507, "storage limit reached")
-        self.send_json(201, {"id": gid, "url": self.server.base_path + "/g/" + gid})
+        self.send_json(201, {"id": gid, "url": self.server.base_path + "/g/" + gid, "premium": premium})
 
     def log_message(self, fmt, *args):
         if not self.server.quiet:
