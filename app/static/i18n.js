@@ -57,6 +57,12 @@ export const LANGS = {
     copyLink: "Αντιγραφή συνδέσμου",
     shareLink: "Κοινοποίηση",
     makeOwn: "Φτιάξε κι εσύ μία",
+    recVideo: "Βίντεο",
+    recPhoto: "Φωτογραφία",
+    recording: "Εγγραφή… {n}",
+    errNoRecorder: "Η εγγραφή βίντεο δεν υποστηρίζεται σε αυτή τη συσκευή.",
+    errCapture: "Δεν ήταν δυνατή η λήψη.",
+    captureDone: "Έτοιμο!",
   },
   en: {
     _name: "English",
@@ -114,6 +120,12 @@ export const LANGS = {
     copyLink: "Copy link",
     shareLink: "Share",
     makeOwn: "Make one too",
+    recVideo: "Video",
+    recPhoto: "Photo",
+    recording: "Recording… {n}",
+    errNoRecorder: "Video recording is not supported on this device.",
+    errCapture: "Could not capture.",
+    captureDone: "Done!",
   },
 };
 
