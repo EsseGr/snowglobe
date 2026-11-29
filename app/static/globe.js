@@ -38,9 +38,9 @@ const FOCUS_MAX = 0.3;      // the camera follows a part by at most this much al
 const FOCUS_SPEED = 6;      // 1/s
 const OPEN_SPEED = 3.5;     // 1/s: a full open or close takes ~0.3 s
 const OPEN_DIST = 9.0;      // camera distance on wide screens in the open view (closed: 7.5)
-const AUTO_EVERY_MS = 5000;  // closed view: a gentle shake this often, so it keeps snowing
+const AUTO_EVERY_MS = 12000; // closed view: a full shake this often, leaving time for the snow to settle
 const USER_IDLE_MS = 4000;   // the automatic shake waits this long after the last touch or shake by the person
-const AUTO_ENERGY = 0.45;
+const SHAKE_ENERGY = 1.2;   // same as the recording's shake (capture.js)
 const TAP_SLOP = 6;         // px: a pointer that moves less than this is a tap, not a drag
 
 // Engraved ring: a metal band that hugs the lower part of the glass, on top of the base.
@@ -785,7 +785,7 @@ export class Globe {
     this.spin *= 0.92;
     if (this.photoMesh && this.shape === "sphere") this.photoMesh.rotation.y += dt * 0.4;
     if (this.auto && now >= this.nextAuto && now - this.lastUser > USER_IDLE_MS) {
-      this.pushSnow(AUTO_ENERGY);
+      this.pushSnow(SHAKE_ENERGY);
       this.nextAuto = now + AUTO_EVERY_MS;
     }
     this.stepSnow(dt);

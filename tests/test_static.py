@@ -452,7 +452,7 @@ class TestEditorSteps(unittest.TestCase):
 
     def test_auto_shake_yields_to_the_user(self):
         g = self.g
-        for n in ("AUTO_EVERY_MS", "USER_IDLE_MS", "AUTO_ENERGY"):
+        for n in ("AUTO_EVERY_MS", "USER_IDLE_MS", "SHAKE_ENERGY"):
             self.assertGreater(self.const(n), 0, n)
         method = lambda head: g[g.index(head):g.index("\n  }\n", g.index(head))]
         shake = method("  shake(energy)")
@@ -463,7 +463,7 @@ class TestEditorSteps(unittest.TestCase):
         frame = g[g.index("  frame(now)"):]
         blk = frame[frame.index("if (this.auto"):frame.index("this.stepSnow(dt)")]
         self.assertIn("now - this.lastUser > USER_IDLE_MS", blk)
-        self.assertIn("this.pushSnow(AUTO_ENERGY)", blk)
+        self.assertIn("this.pushSnow(SHAKE_ENERGY)", blk)
         self.assertNotIn("shake(", blk)
         ptr = g[g.index("  bindPointer("):g.index("  // Name of the part")]
         move = ptr[ptr.index('"pointermove"'):]
@@ -474,6 +474,15 @@ class TestEditorSteps(unittest.TestCase):
         # written only in the constructor, shake, pointerdown and pointermove
         self.assertEqual(len(re.findall(r"this\.lastUser =", g)), 4)
         self.assertIn("  setAuto(on)", g)
+
+    def test_auto_shake_matches_recording_shake(self):
+        rec = re.search(r"globe\.shake\(([0-9.]+)\)", read("capture.js"))
+        self.assertIsNotNone(rec)
+        self.assertEqual(self.const("SHAKE_ENERGY"), float(rec.group(1)))
+        self.assertEqual(self.const("AUTO_EVERY_MS"), 12000)
+        self.assertLess(self.const("USER_IDLE_MS"), self.const("AUTO_EVERY_MS"))
+        cap = float(re.search(r"energy = Math\.min\(energy, ([0-9.]+)\)", self.g).group(1))
+        self.assertLessEqual(self.const("SHAKE_ENERGY"), cap)
 
     def test_spinner_over_globe_while_segmenting(self):
         m = re.search(r'<div id="globeSpinner"[^>]*>', self.html).group(0)
