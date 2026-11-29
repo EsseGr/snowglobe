@@ -40,31 +40,51 @@
       <input id="from" type="text" maxlength="40" autocomplete="off" data-i18n-placeholder="fromPlaceholder">
     </label>
 
-    <label><span data-i18n="shape"></span>
-      <select id="shape">
-        <option value="plaque" data-i18n="shapePlaque"></option>
-        <option value="sphere" data-i18n="shapeSphere"></option>
-        <option value="cutout" data-i18n="shapeCutout" disabled></option>
-      </select>
-    </label>
+    <div id="parts" class="parts" role="group" aria-labelledby="partsLabel">
+      <span id="partsLabel" class="parts-label" data-i18n="parts"></span>
+      <button type="button" class="part" data-part="glass" aria-pressed="false" data-i18n="partGlass"></button>
+      <button type="button" class="part" data-part="figure" aria-pressed="false" data-i18n="partFigure"></button>
+      <button type="button" class="part" data-part="ring" aria-pressed="false" data-i18n="partRing"></button>
+      <button type="button" class="part" data-part="base" aria-pressed="false" data-i18n="partBase"></button>
+    </div>
 
-    <label><span data-i18n="base"></span>
-      <select id="base">
-        <option value="wood" data-i18n="baseWood"></option>
-        <option value="gold" data-i18n="baseGold"></option>
-        <option value="ice" data-i18n="baseIce"></option>
-      </select>
-    </label>
+    <div id="options" class="options" hidden>
+      <div class="opt" data-part="glass" hidden>
+        <label><span data-i18n="snowAmount"></span>
+          <input id="amount" type="range" min="50" max="3000" step="50" value="800">
+        </label>
+        <label><span data-i18n="snowSize"></span>
+          <input id="size" type="range" min="0.3" max="4" step="0.1" value="1">
+        </label>
+        <label><span data-i18n="snowColor"></span>
+          <input id="color" type="color" value="#ffffff">
+        </label>
+      </div>
 
-    <label><span data-i18n="snowAmount"></span>
-      <input id="amount" type="range" min="50" max="3000" step="50" value="800">
-    </label>
-    <label><span data-i18n="snowSize"></span>
-      <input id="size" type="range" min="0.3" max="4" step="0.1" value="1">
-    </label>
-    <label><span data-i18n="snowColor"></span>
-      <input id="color" type="color" value="#ffffff">
-    </label>
+      <div class="opt" data-part="figure" hidden>
+        <div class="chips" role="radiogroup">
+          <button type="button" class="chip" role="radio" data-kind="shape" data-value="plaque"><span data-i18n="shapePlaque"></span></button>
+          <button type="button" class="chip" role="radio" data-kind="shape" data-value="sphere"><span data-i18n="shapeSphere"></span></button>
+          <button type="button" class="chip" role="radio" data-kind="shape" data-value="cutout" disabled><span data-i18n="shapeCutout"></span></button>
+        </div>
+      </div>
+
+      <div class="opt" data-part="ring" hidden>
+        <label class="engraving"><span id="engravingLabel"><span data-i18n="engraving"></span></span>
+          <input id="engraving" type="text" maxlength="30" autocomplete="off" data-i18n-placeholder="engravingPlaceholder">
+        </label>
+      </div>
+
+      <div class="opt" data-part="base" hidden>
+        <div class="chips" role="radiogroup">
+          <button type="button" class="chip" role="radio" data-kind="base" data-value="wood"><span data-i18n="baseWood"></span></button>
+          <button type="button" class="chip" role="radio" data-kind="base" data-value="gold"><span data-i18n="baseGold"></span></button>
+          <button type="button" class="chip" role="radio" data-kind="base" data-value="ice"><span data-i18n="baseIce"></span></button>
+        </div>
+      </div>
+
+      <button type="button" id="done" data-i18n="ready"></button>
+    </div>
 
     <button id="share" class="primary" disabled data-i18n="share"></button>
     <div id="result" class="result" hidden>

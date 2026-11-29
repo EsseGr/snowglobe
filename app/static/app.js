@@ -98,20 +98,25 @@ if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.request
 }
 
 // ---- settings ------------------------------------------------------------
+const ENGRAVING_MAX = 30;  // characters (code points), same as the server
+const choice = { shape: "plaque", base: "wood" };  // the piece options picked with the chips
 function readConfig() {
   const c = {
-    shape: $("shape").value,
-    base: $("base").value,
+    shape: choice.shape,
+    base: choice.base,
     snow: { amount: +$("amount").value, size: +$("size").value, color: $("color").value },
   };
   const from = $("from").value.trim();
   if (from) c.from = from;
+  const engraving = Array.from($("engraving").value.replace(/\s+/g, " ").trim()).slice(0, ENGRAVING_MAX).join("").trim();
+  if (engraving) c.engraving = engraving;
   return c;
 }
 function applyConfig(c) {
   globe.setShape(c.shape);
   globe.setBase(c.base);
   globe.setSnow(c.snow);
+  globe.setEngraving(typeof c.engraving === "string" ? c.engraving : "");
 }
 function placeholder() {
   const c = document.createElement("canvas");
@@ -203,13 +208,59 @@ async function encodeCutout(canvas) {
 
 // Shows the picture that belongs to the selected shape: the cut-out for "cutout", the whole photo otherwise.
 function showPhoto() {
-  const shape = $("shape").value;
+  const shape = choice.shape;
   globe.setShape(shape);
   globe.setTexture(new THREE.CanvasTexture(shape === "cutout" && cutCanvas ? cutCanvas : photoCanvas));
 }
 
 function setCutoutAvailable(on) {
-  $("shape").querySelector('option[value="cutout"]').disabled = !on;
+  chip("shape", "cutout").disabled = !on;
+}
+
+// ---- piece options (chips) -----------------------------------------------
+const chip = (kind, value) => document.querySelector(`.chip[data-kind="${kind}"][data-value="${value}"]`);
+
+function select(kind, value) {
+  choice[kind] = value;
+  for (const el of document.querySelectorAll(`.chip[data-kind="${kind}"]`)) {
+    el.setAttribute("aria-checked", String(el.dataset.value === value));
+  }
+}
+
+// Which options are premium comes from the server (one list there). If it cannot be loaded, no badges are shown.
+function addBadge(parent) {
+  const b = document.createElement("span");
+  b.className = "badge";
+  b.dataset.i18n = "premium";
+  b.textContent = t("premium");
+  parent.appendChild(b);
+}
+async function showPremiumBadges() {
+  try {
+    const res = await fetch(`${BASE}/api/options`);
+    if (!res.ok) return;
+    const { premium } = await res.json();
+    for (const el of document.querySelectorAll(".chip")) {
+      const list = premium[el.dataset.kind];
+      if (Array.isArray(list) && list.includes(el.dataset.value)) addBadge(el);
+    }
+    if (premium.engraving === true) addBadge($("engravingLabel"));
+  } catch { /* no badges, everything still works */ }
+}
+
+let activePart = null;
+function showPart(part) {
+  activePart = part;
+  globe.setOpen(true);
+  $("options").hidden = false;
+  for (const el of document.querySelectorAll(".opt")) el.hidden = el.dataset.part !== part;
+  for (const el of document.querySelectorAll(".part")) el.setAttribute("aria-pressed", String(el.dataset.part === part));
+}
+function closeParts() {
+  activePart = null;
+  globe.setOpen(false);
+  $("options").hidden = true;
+  for (const el of document.querySelectorAll(".part")) el.setAttribute("aria-pressed", "false");
 }
 
 async function resizePhoto(file) {
@@ -227,12 +278,24 @@ async function resizePhoto(file) {
 
 function initEditor() {
   globe.setTexture(placeholder());
+  select("shape", choice.shape);
+  select("base", choice.base);
   applyConfig(readConfig());
-  for (const id of ["shape", "base", "amount", "size", "color"]) {
-    $(id).addEventListener("input", () => {
-      if (id === "shape" && photoCanvas) showPhoto(); else applyConfig(readConfig());
+  for (const id of ["amount", "size", "color", "engraving"]) {
+    $(id).addEventListener("input", () => applyConfig(readConfig()));
+  }
+  for (const el of document.querySelectorAll(".chip")) {
+    el.addEventListener("click", () => {
+      select(el.dataset.kind, el.dataset.value);
+      if (el.dataset.kind === "shape" && photoCanvas) showPhoto(); else applyConfig(readConfig());
     });
   }
+  for (const el of document.querySelectorAll(".part")) {
+    el.addEventListener("click", () => (activePart === el.dataset.part ? closeParts() : showPart(el.dataset.part)));
+  }
+  $("done").addEventListener("click", closeParts);
+  globe.onPick = showPart;
+  showPremiumBadges();
   $("photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -243,7 +306,7 @@ function initEditor() {
       if (mine !== job) return;
       photoBlob = blob; photoCanvas = canvas; cutCanvas = cutBlob = null;
       setCutoutAvailable(false);
-      if ($("shape").value === "cutout") $("shape").value = "plaque";
+      if (choice.shape === "cutout") select("shape", "plaque");
       showPhoto();
       $("share").disabled = true;  // until we know whether this becomes a cut-out
       status("segmenting");
@@ -262,7 +325,7 @@ function initEditor() {
       if (!cut) { status("noPeople"); return; }
       cutCanvas = cut.canvas;
       setCutoutAvailable(true);
-      $("shape").value = "cutout";
+      select("shape", "cutout");
       showPhoto();
       status("");
     } catch { if (mine === job) status("errGeneric"); }

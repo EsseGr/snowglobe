@@ -137,6 +137,121 @@ class TestSender(Base):
         self.assertIn(b'name="sg-view" content=""', data)
 
 
+# Header-only RGBA PNG: enough for the server's alpha check (it never decodes the image).
+ALPHA_PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+             + b"\x00" * 4 + b"\x00" * 16)
+FREE = {"shape": "plaque", "base": "wood", "snow": {"amount": 3000, "size": 4, "color": "#ff0000"}}
+
+
+class TestPremium(Base):
+    def make(self, cfg, body=PNG):
+        r, data = self.upload(body, "image/png", cfg)
+        self.assertEqual(r.status, 201, cfg)
+        info = json.loads(data)
+        got = json.loads(self.req("GET", "/api/globes/" + info["id"])[1])
+        self.assertEqual(info["premium"], got["premium"])
+        return info["id"], got
+
+    def test_free_options_are_not_premium(self):
+        self.assertIs(self.make(None)[1]["premium"], False)
+        self.assertIs(self.make(FREE)[1]["premium"], False)
+        self.assertIs(self.make(dict(FREE, shape="sphere"))[1]["premium"], False)
+        self.assertIs(self.make(dict(FREE, **{"from": "Μαρία"}))[1]["premium"], False)
+
+    def test_premium_options(self):
+        for name, cfg, body in (("gold", dict(FREE, base="gold"), PNG), ("ice", dict(FREE, base="ice"), PNG),
+                                ("engraving", dict(FREE, engraving="Καλά Χριστούγεννα 2026"), PNG),
+                                ("cutout", dict(FREE, shape="cutout"), ALPHA_PNG)):
+            self.assertIs(self.make(cfg, body)[1]["premium"], True, name)
+
+    def test_blank_engraving_stays_free(self):
+        self.assertIs(self.make(dict(FREE, engraving=" ​ "))[1]["premium"], False)
+
+    def test_client_cannot_claim_free(self):
+        self.assertIs(self.make(dict(FREE, base="gold", premium=False))[1]["premium"], True)
+        got = self.make(dict(FREE, premium=True))[1]
+        self.assertIs(got["premium"], False)
+        self.assertNotIn("premium", got["config"])
+
+    def test_config_stays_clean_and_premium_is_stored(self):
+        gid, got = self.make(dict(FREE, base="gold"))
+        self.assertNotIn("premium", got["config"])
+        meta = json.loads((Path(self.tmp.name) / (gid + ".json")).read_text())
+        self.assertIs(meta["premium"], True)
+        self.assertNotIn("premium", meta["config"])
+
+    def test_old_meta_without_field(self):
+        gid, _ = self.make(dict(FREE, base="ice"))
+        path = Path(self.tmp.name) / (gid + ".json")
+        meta = json.loads(path.read_text())
+        del meta["premium"]
+        path.write_text(json.dumps(meta))
+        self.assertIs(json.loads(self.req("GET", "/api/globes/" + gid)[1])["premium"], True)
+        meta["config"]["base"] = "wood"
+        path.write_text(json.dumps(meta))
+        self.assertIs(json.loads(self.req("GET", "/api/globes/" + gid)[1])["premium"], False)
+
+    def test_is_premium_function(self):
+        self.assertFalse(server.is_premium(server.validate_config(None)))
+        self.assertTrue(server.is_premium({"shape": "cutout"}))
+        self.assertTrue(server.is_premium({"engraving": "x"}))
+
+    def test_options_endpoint_matches_constant(self):
+        r, data = self.req("GET", "/api/options")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(data), {"premium": server.PREMIUM})
+        self.assertEqual(server.PREMIUM["shape"], ["cutout"])
+        self.assertEqual(sorted(server.PREMIUM["base"]), ["gold", "ice"])
+        self.assertIs(server.PREMIUM["engraving"], True)
+        for free in ("plaque", "sphere"):
+            self.assertNotIn(free, server.PREMIUM["shape"])
+        self.assertNotIn("wood", server.PREMIUM["base"])
+
+
+class TestPremiumBasePath(Base):
+    opts = {"base_path": "/snow"}
+
+    def test_options_with_base_path(self):
+        r, data = self.req("GET", "/snow/api/options")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(json.loads(data), {"premium": server.PREMIUM})
+        self.assertEqual(self.req("GET", "/api/options")[0].status, 404)
+
+
+class TestEngraving(Base):
+    def cfg(self, value):
+        r, data = self.upload(config={"engraving": value})
+        if r.status != 201:
+            return r.status, None
+        gid = json.loads(data)["id"]
+        return 201, json.loads(self.req("GET", "/api/globes/" + gid)[1])["config"]
+
+    def test_greek_roundtrip(self):
+        self.assertEqual(self.cfg("Καλά Χριστούγεννα 2026")[1]["engraving"], "Καλά Χριστούγεννα 2026")
+
+    def test_truncated_to_30_code_points(self):
+        self.assertEqual(self.cfg("α" * 100)[1]["engraving"], "α" * 30)
+        self.assertEqual(self.cfg("🎁" * 40)[1]["engraving"], "🎁" * 30)
+        self.assertEqual(len(self.cfg("x" * 30)[1]["engraving"]), 30)
+
+    def test_cleaned(self):
+        self.assertEqual(self.cfg("  Ann‮ \x00 \n  Lee​\ttest ")[1]["engraving"], "Ann Lee test")
+
+    def test_empty_means_absent(self):
+        for v in ("", "   ", "​‮"):
+            self.assertNotIn("engraving", self.cfg(v)[1], repr(v))
+
+    def test_non_string_rejected(self):
+        for v in (123, [], {}, True, 1.5):
+            self.assertEqual(self.cfg(v)[0], 400, repr(v))
+
+    def test_markup_stays_plain_text(self):
+        self.assertEqual(self.cfg("<b>x</b>")[1]["engraving"], "<b>x</b>")
+
+    def test_default_config_has_no_engraving(self):
+        self.assertNotIn("engraving", server.DEFAULT_CONFIG)
+
+
 class TestShelfBase(Base):
     opts = {"base_path": "/snow"}
 
