@@ -136,6 +136,19 @@ class TestSender(Base):
         self.assertNotIn(b"%VIEW%", data)
         self.assertIn(b'name="sg-view" content=""', data)
 
+    def test_new_page(self):
+        r, data = self.req("GET", "/new")
+        self.assertEqual(r.status, 200)
+        self.assertIn(b'name="sg-view" content=""', data)
+
+    def test_page_marker_per_route(self):
+        gid = json.loads(self.upload()[1])["id"]
+        for path, page in (("/", "home"), ("/new", "new"), ("/shelf", "shelf"), ("/g/" + gid, "view")):
+            data = self.req("GET", path)[1]
+            self.assertIn(('name="sg-page" content="%s"' % page).encode(), data, path)
+            self.assertIn(('<body class="page-%s">' % page).encode(), data, path)
+            self.assertNotIn(b"%PAGE%", data, path)
+
 
 # Header-only RGBA PNG: enough for the server's alpha check (it never decodes the image).
 ALPHA_PNG = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\x0dIHDR" + b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
@@ -261,6 +274,10 @@ class TestShelfBase(Base):
         self.assertIn(b'content="/snow"', data)
         self.assertEqual(self.req("GET", "/shelf")[0].status, 404)
 
+    def test_new_with_base(self):
+        self.assertEqual(self.req("GET", "/snow/new")[0].status, 200)
+        self.assertEqual(self.req("GET", "/new")[0].status, 404)
+
 
 class TestLimits(Base):
     opts = {"max_upload_mb": 0.001}
@@ -325,6 +342,7 @@ class TestSafety(Base):
             self.assertEqual(r.status, 200, p)
             self.assertNotIn(b"%BASE%", data)
             self.assertNotIn(b"%VIEW%", data)
+            self.assertNotIn(b"%PAGE%", data)
             self.assertNotIn(b"%MANIFEST%", data)
             self.assertNotIn(b"%TOUCH%", data)
 

@@ -360,17 +360,19 @@ class Handler(BaseHTTPRequestHandler):
         if path is None:
             return self.error(404, "not found")
         if path == "/":
-            return self.serve_template("index.html", "")
+            return self.serve_template("index.html", "", page="home")
         if path == "/sw.js":
             return self.serve_template("sw.js", "", {"Service-Worker-Allowed": self.server.base_path + "/"})
+        if path == "/new":
+            return self.serve_template("index.html", "", page="new")
         if path == "/shelf":
-            return self.serve_template("index.html", "")
+            return self.serve_template("index.html", "", page="shelf")
         m = re.match(r"^/g/([^/]+)$", path)
         if m:
             gid = m.group(1)
             if not ID_RE.match(gid) or not self.server.store.meta(gid):
                 return self.error(404, "not found")
-            return self.serve_template("index.html", gid)
+            return self.serve_template("index.html", gid, page="view")
         m = re.match(r"^/g/([^/]+)/manifest\.webmanifest$", path)
         if m:
             meta = self.server.store.meta(m.group(1))
@@ -481,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 left -= len(chunk)
 
-    def serve_template(self, name, view_id, extra=None):
+    def serve_template(self, name, view_id, extra=None, page=""):
         text = (STATIC_DIR / name).read_text(encoding="utf-8")
         base = self.server.base_path
         manifest, touch = base + "/manifest.webmanifest", base + "/static/icon-180.png"
@@ -493,6 +495,7 @@ class Handler(BaseHTTPRequestHandler):
         text = (text.replace("%MANIFEST%", manifest).replace("%TOUCH%", touch)
                     .replace("%BASE%", self.server.base_path)
                     .replace("%VIEW%", view_id)
+                    .replace("%PAGE%", page)
                     .replace("%LANG%", self.server.default_lang))
         ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript",
                  "webmanifest": "application/manifest+json"}[name.rsplit(".", 1)[1]]

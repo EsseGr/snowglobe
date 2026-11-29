@@ -117,6 +117,35 @@ function row(e, { base, lang }) {
   return li;
 }
 
+function time(saved) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(saved);
+  const n = (m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(saved)).getTime();
+  return isNaN(n) ? 0 : n;
+}
+
+// Home page row: received and outgoing globes together, newest first, thumbnails only.
+// The whole strip (including the "all" link) is hidden when there is nothing on the shelf.
+export function renderHomeStrip(root, { t, base, lang }) {
+  const seen = new Set();
+  const list = [...loadShelf(), ...loadOutbox()].filter((e) => !seen.has(e.id) && seen.add(e.id));
+  list.sort((a, b) => time(b.saved) - time(a.saved));
+  const ul = root.querySelector("ul");
+  ul.textContent = "";
+  root.hidden = !list.length;
+  for (const e of list) {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = `${base}/g/${encodeURIComponent(e.id)}`;
+    const who = e.from.trim();
+    a.setAttribute("aria-label", who ? `${who} · ${formatDate(e.saved, lang)}` : formatDate(e.saved, lang));
+    a.appendChild(thumb(base, e.id));
+    li.appendChild(a);
+    ul.appendChild(li);
+  }
+  const all = root.querySelector(".home-all");
+  if (all) all.textContent = t("allGlobes");
+}
+
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {}
   const ta = document.createElement("textarea");

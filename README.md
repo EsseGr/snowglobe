@@ -73,6 +73,7 @@ three.js is MIT licensed; its license is kept next to the vendored file in `app/
 
 - The editor has an optional **From** field (sender name, up to 40 characters). It is stored with the globe as plain text; the server strips control and invisible characters and collapses spaces.
 - Opening `/g/<id>` shows the glass frosted; wipe it with a finger or the mouse. At about half cleared it fades away and a **Save to shelf** button appears (only if the globe is not on the shelf yet) next to "Make one too". The frost shows on every visit, also for globes already on the shelf. Links without a name show "A gift for you".
+- `/` is the home page: a scrolling row of thumbnails of the shelf (received and outgoing, newest first, with an "All" link to `/shelf`; hidden when the shelf is empty) above a large empty snowglobe and the button that opens the creator at `/new` (the 5 steps).
 - `/shelf` shows the saved globes as a grid of thumbnails (the globe's icon, or its photo for old globes), grouped by sender. The shelf lives only in the recipient's browser (`localStorage`, key `sg-shelf`: id, name, date); nothing about it is sent to the server.
 
 ## Home-screen app per globe
