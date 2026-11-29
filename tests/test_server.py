@@ -325,6 +325,8 @@ class TestSafety(Base):
             self.assertEqual(r.status, 200, p)
             self.assertNotIn(b"%BASE%", data)
             self.assertNotIn(b"%VIEW%", data)
+            self.assertNotIn(b"%MANIFEST%", data)
+            self.assertNotIn(b"%TOUCH%", data)
 
 
 class TestBasePath(Base):

@@ -190,6 +190,37 @@ function placeholder() {
   return new THREE.CanvasTexture(c);
 }
 
+// ---- add to home screen --------------------------------------------------
+// beforeinstallprompt can fire before the frost is wiped, so it is listened for from the start.
+let installEvent = null;
+let addHomeReady = false;  // set once the globe is unfrosted
+const standalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function showAddHome() {
+  if (!addHomeReady || standalone()) return;
+  if (installEvent || isIos()) $("a2hs").hidden = false;
+}
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; showAddHome(); });
+window.addEventListener("appinstalled", () => {
+  installEvent = null;
+  $("a2hs").hidden = true; $("a2hsHelp").hidden = true;
+});
+function initAddHome() {
+  addHomeReady = true;
+  $("a2hs").addEventListener("click", async () => {
+    const ev = installEvent;
+    if (ev) {
+      installEvent = null;  // prompt() works once per event
+      $("a2hs").hidden = true;
+      try { await ev.prompt(); } catch { /* dismissed or unavailable */ }
+    } else {
+      $("a2hsHelp").hidden = !$("a2hsHelp").hidden;
+    }
+  });
+  showAddHome();
+}
+
 // ---- view mode -----------------------------------------------------------
 function initGift(from) {
   const id = VIEW_ID;
@@ -208,6 +239,7 @@ function initGift(from) {
     $("save").disabled = saved();
     $("makeOwn").hidden = false;
     $("capture").hidden = false;
+    initAddHome();
   };
   $("save").addEventListener("click", () => {
     if (saveToShelf(id, from)) { draw(); $("save").disabled = true; $("giftStatus").textContent = ""; }
@@ -391,6 +423,50 @@ async function resizePhoto(file) {
   return { canvas: c, blob };
 }
 
+// ---- home-screen icons ---------------------------------------------------
+const ICON_SIZES = [192, 512];
+const ICON_MAX_BYTES = 4.5 * 1024 * 1024;  // under the server's default 5 MB limit (same as the photo)
+
+// Square crops of the globe (centre of the band where it is shown) as PNG blobs, one per ICON_SIZES entry.
+// Renders and copies the canvas in the same tick, so a WebGL canvas without preserveDrawingBuffer is not blank.
+function captureIcons() {
+  const canvas = globe.renderer.domElement;
+  globe.renderer.render(globe.scene, globe.camera);
+  const k = canvas.width / (canvas.clientWidth || window.innerWidth);  // device pixels per CSS pixel
+  const { top, bottom } = globe.insets();
+  const side = Math.max(1, Math.round(Math.min(window.innerWidth, bottom - top) * k));
+  const sx = Math.max(0, Math.round((canvas.width - side) / 2));
+  const sy = Math.max(0, Math.round((top + (bottom - top) / 2) * k - side / 2));
+  const s = Math.min(side, canvas.width - sx, canvas.height - sy);
+  return ICON_SIZES.map((n) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = n;
+    const g = c.getContext("2d");
+    g.fillStyle = "#0b1530"; g.fillRect(0, 0, n, n);  // never transparent: iOS would paint it black
+    g.imageSmoothingQuality = "high";
+    g.drawImage(canvas, sx, sy, s, s, 0, 0, n, n);
+    return new Promise((r) => c.toBlob(r, "image/png"));
+  });
+}
+
+async function uploadIcons(id, token) {
+  try {
+    const blobs = await Promise.all(captureIcons());
+    const results = await Promise.all(ICON_SIZES.map(async (n, i) => {
+      const blob = blobs[i];
+      if (!blob || blob.size > ICON_MAX_BYTES) return false;
+      const res = await fetch(`${BASE}/api/globes/${encodeURIComponent(id)}/icon?size=${n}`, {
+        method: "POST", headers: { "Content-Type": "image/png", "X-Icon-Token": token }, body: blob,
+      });
+      return res.ok;
+    }));
+    if (!results.every(Boolean)) throw new Error("icon upload rejected");
+  } catch (err) {
+    console.warn("home-screen icon not saved", err);
+    status("iconFailed");  // the link itself works; the globe just keeps the generic icon
+  }
+}
+
 function initEditor() {
   globe.setTexture(placeholder());
   select("shape", choice.shape);
@@ -467,12 +543,13 @@ function initEditor() {
         method: "POST", headers: { "Content-Type": body.type }, body,
       });
       if (!res.ok) throw new Error(String(res.status));
-      const { url } = await res.json();
+      const { url, id, icon_token: iconToken } = await res.json();
       const m = /\/g\/([A-Za-z0-9_-]{16,64})\/?$/.exec(url);
       if (m) saveToOutbox(m[1], readConfig().from);  // best effort: the link already exists
       $("link").value = new URL(url, location.origin).href;
       $("result").hidden = false;
       status("done");
+      if (id && iconToken) uploadIcons(id, iconToken);  // after the link is shown; a failure never affects it
     } catch (err) {
       const code = +err.message;
       status(code === 413 ? "errTooLarge" : code === 415 ? "errType" : code === 429 ? "errRate" : "errGeneric");

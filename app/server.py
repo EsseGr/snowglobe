@@ -5,7 +5,7 @@ Configuration (environment variables):
   PORT             listen port (default 8000)
   HOST             bind address (default 0.0.0.0)
   DATA_DIR         where photos and settings are stored (default ./data)
-  MAX_UPLOAD_MB    max accepted photo size in MB (default 5)
+  MAX_UPLOAD_MB    max accepted photo size in MB, also the limit for each home-screen icon (default 5)
   BASE_PATH        URL prefix when served behind a reverse proxy, e.g. /snow (default "")
   RATE_LIMIT       max uploads per IP per RATE_WINDOW seconds (default 10)
   RATE_WINDOW      rate limit window in seconds (default 60)
@@ -14,6 +14,8 @@ Configuration (environment variables):
                    (only enable behind a proxy you control)
   DEFAULT_LANG     default UI language code (default el)
 """
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
@@ -47,6 +49,8 @@ TEMPLATED = {"index.html", "manifest.webmanifest", "sw.js"}
 VENDOR_MEDIAPIPE = STATIC_DIR / "vendor" / "mediapipe"  # pinned, versioned files: safe to cache forever
 STATIC_TYPES = {".wasm": "application/wasm", ".tflite": "application/octet-stream"}
 STREAM_CHUNK = 64 * 1024
+ICON_SIZES = (192, 512)
+ICON_TTL = 600  # seconds the icon token stays valid after the globe is created
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -100,6 +104,13 @@ def sniff_image(data):
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp", "webp"
     return None
+
+
+def png_size(data):
+    """(width, height) from the IHDR chunk of a PNG, or None. Header parsing only."""
+    if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
 
 
 def has_alpha(data, mime):
@@ -221,9 +232,53 @@ class Store:
             gid = secrets.token_urlsafe(12)
             meta = {"id": gid, "mime": mime, "photo": gid + "." + ext,
                     "created": int(time.time()), "config": config, "premium": bool(premium)}
+            token = secrets.token_urlsafe(24)
+            meta["icon_token"] = hashlib.sha256(token.encode()).hexdigest()
+            meta["icon_exp"] = int(time.time()) + ICON_TTL
+            meta["icons"] = []
             self._write(self.dir / (gid + "." + ext), photo)
             self._write(self.dir / (gid + ".json"), json.dumps(meta).encode())
-            return gid
+            return gid, token
+
+    def add_icon(self, gid, size, token, data, now=None):
+        """Store one icon. Returns "ok", "forbidden" (bad/expired token) or "exists" (size already uploaded).
+        The token is dropped from the meta once both sizes are in, or when it has expired."""
+        now = time.time() if now is None else now
+        with self.lock:
+            meta = self.meta(gid)
+            if not meta:
+                return "forbidden"
+            digest, icons = meta.get("icon_token"), meta.get("icons") or []
+            if not isinstance(digest, str):
+                return "forbidden"
+            if now > meta.get("icon_exp", 0):  # expired: forget it (a wrong guess never does this)
+                self._drop_token(meta)
+                return "forbidden"
+            if not token or not hmac.compare_digest(digest, hashlib.sha256(token.encode()).hexdigest()):
+                return "forbidden"
+            if size in icons:
+                return "exists"
+            self._write(self.dir / ("%s.i%d.png" % (gid, size)), data)
+            meta["icons"] = icons = sorted(icons + [size])
+            if all(n in icons for n in ICON_SIZES):
+                meta.pop("icon_token", None)
+                meta.pop("icon_exp", None)
+            self._write(self.dir / (gid + ".json"), json.dumps(meta).encode())
+            return "ok"
+
+    def _drop_token(self, meta):
+        meta.pop("icon_token", None)
+        meta.pop("icon_exp", None)
+        self._write(self.dir / (meta["id"] + ".json"), json.dumps(meta).encode())
+
+    def icon(self, gid, size):
+        meta = self.meta(gid)
+        if not meta or size not in ICON_SIZES or size not in (meta.get("icons") or []):
+            return None
+        try:
+            return (self.dir / ("%s.i%d.png" % (gid, size))).read_bytes()
+        except OSError:
+            return None
 
     @staticmethod
     def _write(path, data):
@@ -316,6 +371,22 @@ class Handler(BaseHTTPRequestHandler):
             if not ID_RE.match(gid) or not self.server.store.meta(gid):
                 return self.error(404, "not found")
             return self.serve_template("index.html", gid)
+        m = re.match(r"^/g/([^/]+)/manifest\.webmanifest$", path)
+        if m:
+            meta = self.server.store.meta(m.group(1))
+            if not meta:
+                return self.error(404, "not found")
+            return self.serve_globe_manifest(meta)
+        m = re.match(r"^/api/globes/([^/]+)/icon$", path)
+        if m:
+            size = self.icon_size()
+            data = self.server.store.icon(m.group(1), size) if size else None
+            if not data:
+                return self.error(404, "not found")
+            return self.send_bytes(200, data, "image/png", {
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "Content-Security-Policy": "default-src 'none'",
+            })
         m = re.match(r"^/api/globes/([^/]+)(/photo)?$", path)
         if m:
             gid, photo = m.group(1), m.group(2)
@@ -339,6 +410,31 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/static/"):
             return self.serve_static(path[len("/static/"):])
         return self.error(404, "not found")
+
+    def icon_size(self):
+        raw = (parse_qs(urlsplit(self.path).query).get("size") or [""])[0]
+        return int(raw) if raw in ("192", "512") else None
+
+    def serve_globe_manifest(self, meta):
+        base = self.server.base_path
+        url = "%s/g/%s" % (base, meta["id"])
+        sender = (meta.get("config") or {}).get("from")
+        have = meta.get("icons") or []
+        if all(n in have for n in ICON_SIZES):
+            icons = [{"src": "%s/api/globes/%s/icon?size=%d" % (base, meta["id"], n),
+                      "sizes": "%dx%d" % (n, n), "type": "image/png", "purpose": "any"} for n in ICON_SIZES]
+        else:
+            icons = [{"src": "%s/static/icon-%d.png" % (base, n), "sizes": "%dx%d" % (n, n),
+                      "type": "image/png", "purpose": "any"} for n in ICON_SIZES]
+        manifest = {
+            "name": "Χιονόμπαλα από " + sender if sender else "Χιονόμπαλα",
+            "short_name": "Χιονόμπαλα",
+            "id": url, "start_url": url, "scope": url,
+            "display": "standalone", "background_color": "#0b1530", "theme_color": "#0b1530",
+            "icons": icons,
+        }
+        self.send_bytes(200, json.dumps(manifest, ensure_ascii=False).encode("utf-8"),
+                        "application/manifest+json", {"Cache-Control": "no-cache"})
 
     def serve_static(self, rel):
         rel = unquote(rel)
@@ -387,7 +483,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_template(self, name, view_id, extra=None):
         text = (STATIC_DIR / name).read_text(encoding="utf-8")
-        text = (text.replace("%BASE%", self.server.base_path)
+        base = self.server.base_path
+        manifest, touch = base + "/manifest.webmanifest", base + "/static/icon-180.png"
+        if view_id:
+            manifest = "%s/g/%s/manifest.webmanifest" % (base, view_id)
+            meta = self.server.store.meta(view_id) or {}
+            if 512 in (meta.get("icons") or []):
+                touch = "%s/api/globes/%s/icon?size=512" % (base, view_id)
+        text = (text.replace("%MANIFEST%", manifest).replace("%TOUCH%", touch)
+                    .replace("%BASE%", self.server.base_path)
                     .replace("%VIEW%", view_id)
                     .replace("%LANG%", self.server.default_lang))
         ctype = {"html": "text/html; charset=utf-8", "js": "text/javascript",
@@ -399,6 +503,9 @@ class Handler(BaseHTTPRequestHandler):
     # --- POST --------------------------------------------------------------
     def do_POST(self):
         path = self.route_path()
+        m = re.match(r"^/api/globes/([^/]+)/icon$", path or "")
+        if m:
+            return self.post_icon(m.group(1))
         if path != "/api/globes":
             return self.error(404, "not found")
         if not self.server.limiter.allow(self.client_ip()):
@@ -431,10 +538,43 @@ class Handler(BaseHTTPRequestHandler):
         if config["shape"] == "cutout" and not has_alpha(body, sniffed[0]):
             return self.error(415, "cutout needs a PNG or WebP with transparency")
         premium = is_premium(config)
-        gid = self.server.store.create(body, sniffed[0], sniffed[1], config, premium)
-        if gid is None:
+        created = self.server.store.create(body, sniffed[0], sniffed[1], config, premium)
+        if created is None:
             return self.error(507, "storage limit reached")
-        self.send_json(201, {"id": gid, "url": self.server.base_path + "/g/" + gid, "premium": premium})
+        gid, token = created
+        self.send_json(201, {"id": gid, "url": self.server.base_path + "/g/" + gid, "premium": premium,
+                             "icon_token": token})
+
+    def post_icon(self, gid):
+        """One square PNG (192 or 512) per size, authorised by the token from the creation response."""
+        size = self.icon_size()
+        if not size:
+            return self.error(400, "size must be 192 or 512")
+        if not self.server.icon_limiter.allow(self.client_ip()):
+            return self.error(429, "too many uploads, try later")
+        token = self.headers.get("X-Icon-Token") or ""
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "image/png":
+            return self.error(415, "icons must be PNG")
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self.error(411, "Content-Length required")
+        if length <= 0:
+            return self.error(400, "empty body")
+        if length > self.server.max_upload:
+            return self.error(413, "file too large")
+        body = self.rfile.read(length)
+        if len(body) != length:
+            return self.error(400, "truncated body")
+        if png_size(body) != (size, size):
+            return self.error(400, "icon must be a PNG of exactly %dx%d" % (size, size))
+        result = self.server.store.add_icon(gid, size, token, body)
+        if result == "forbidden":
+            return self.error(403, "invalid or expired token")
+        if result == "exists":
+            return self.error(409, "icon already uploaded")
+        self.send_json(201, {"size": size})
 
     def log_message(self, fmt, *args):
         if not self.server.quiet:
@@ -455,6 +595,7 @@ def make_server(host="0.0.0.0", port=8000, data_dir="./data", max_upload_mb=5.0,
     srv.max_upload = int(max_upload_mb * 1024 * 1024)
     srv.base_path = base_path
     srv.limiter = RateLimiter(rate_limit, rate_window)
+    srv.icon_limiter = RateLimiter(rate_limit * 3, rate_window)
     srv.trust_proxy = trust_proxy
     srv.default_lang = default_lang
     srv.quiet = quiet

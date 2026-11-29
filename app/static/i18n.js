@@ -70,6 +70,9 @@ export const LANGS = {
     recImage: "Εικόνα",
     shareMore: "Περισσότερες επιλογές",
     searching: "Αναζήτηση ατόμων",
+    addHome: "Στην αρχική οθόνη",
+    addHomeIos: "Πάτα Κοινοποίηση → Προσθήκη στην οθόνη Αφετηρίας.",
+    iconFailed: "Ο σύνδεσμος δουλεύει, αλλά το εικονίδιο αρχικής οθόνης δεν αποθηκεύτηκε· θα έχει το γενικό εικονίδιο.",
   },
   en: {
     _name: "English",
@@ -140,6 +143,9 @@ export const LANGS = {
     recImage: "Image",
     shareMore: "More options",
     searching: "Looking for people",
+    addHome: "Add to home screen",
+    addHomeIos: "Tap Share, then \"Add to Home Screen\".",
+    iconFailed: "The link works, but the home-screen icon could not be saved; it will use the generic icon.",
   },
 };
 

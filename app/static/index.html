@@ -8,7 +8,8 @@
   <meta name="sg-view" content="%VIEW%">
   <meta name="sg-lang" content="%LANG%">
   <title>Snowglobe</title>
-  <link rel="manifest" href="%BASE%/manifest.webmanifest">
+  <link rel="manifest" href="%MANIFEST%">
+  <link rel="apple-touch-icon" href="%TOUCH%">
   <link rel="icon" href="%BASE%/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="%BASE%/static/style.css">
 </head>
@@ -111,6 +112,8 @@
     <p id="giftTitle" class="gift-title"></p>
     <p id="giftHint" class="gift-hint" data-i18n="wipeHint"></p>
     <button id="save" class="primary" hidden data-i18n="saveShelf"></button>
+    <button id="a2hs" class="pill" type="button" hidden data-i18n="addHome"></button>
+    <p id="a2hsHelp" class="gift-hint" hidden data-i18n="addHomeIos"></p>
     <a id="makeOwn" class="primary" href="%BASE%/" hidden data-i18n="makeOwn"></a>
     <p id="giftStatus" class="gift-hint" role="status"></p>
   </section>
