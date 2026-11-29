@@ -126,6 +126,8 @@ function renderOutbox(root, { t, base, lang }) {
   for (const e of list) {
     const li = row(e, { base, lang });
     const url = new URL(`${base}/g/${encodeURIComponent(e.id)}`, location.origin).href;
+    const actions = document.createElement("div");
+    actions.className = "outbox-actions";
     const copy = document.createElement("button");
     copy.textContent = t("copyLink");
     copy.addEventListener("click", async () => {
@@ -134,13 +136,14 @@ function renderOutbox(root, { t, base, lang }) {
         setTimeout(() => { copy.textContent = t("copyLink"); }, 1500);
       }
     });
-    li.appendChild(copy);
+    actions.appendChild(copy);
     if (typeof navigator.share === "function") {
       const share = document.createElement("button");
       share.textContent = t("shareLink");
       share.addEventListener("click", () => { Promise.resolve(navigator.share({ url })).catch(() => {}); });
-      li.appendChild(share);
+      actions.appendChild(share);
     }
+    li.appendChild(actions);
     ul.appendChild(li);
   }
   root.appendChild(ul);

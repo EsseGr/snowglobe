@@ -254,7 +254,8 @@ class TestClientWiring(unittest.TestCase):
         shell = sw[sw.index("const SHELL"):sw.index(".map(")]
         self.assertNotIn("mediapipe", shell)
         self.assertIn("/static/segment.js", shell)
-        self.assertIn('"snowglobe-v8"', sw)
+        self.assertIn('"snowglobe-v9"', sw)
+        self.assertNotIn("snowglobe-v8", sw)
         self.assertNotIn("snowglobe-v5", sw)
         self.assertNotIn("snowglobe-v4", sw)
 

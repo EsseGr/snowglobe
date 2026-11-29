@@ -76,8 +76,26 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v8"', sw)  # bumped for outbox/thumbnails (shelf.js, app.js); v5 shipped with the reverted snow code
+        self.assertIn('"snowglobe-v9"', sw)  # bumped for the outbox actions row (shelf.js, style.css)
         self.assertIn("38vh", read("style.css"))
+
+    def test_outbox_actions_on_own_row(self):
+        js = read("shelf.js")
+        self.assertIn('actions.className = "outbox-actions"', js)
+        self.assertIn("actions.appendChild(copy)", js)
+        self.assertIn("actions.appendChild(share)", js)
+        self.assertNotIn("li.appendChild(copy)", js)
+        self.assertNotIn("li.appendChild(share)", js)
+        self.assertIn("li.appendChild(actions)", js)
+        css = re.sub(r"\s+", " ", read("style.css"))
+        li = re.search(r"\.outbox li \{([^}]*)\}", css).group(1)
+        self.assertIn("flex-direction: column", li)
+        self.assertIn("align-items: stretch", li)
+        self.assertNotIn("align-items: center", li)
+        acts = re.search(r"\.outbox-actions \{([^}]*)\}", css).group(1)
+        self.assertIn("flex-wrap: wrap", acts)
+        self.assertRegex(css, r"\.outbox-actions button \{[^}]*min-width: 0")
+        self.assertRegex(css, r"\.outbox li a span \{[^}]*overflow-wrap: anywhere")
 
     def test_slow_snow_constants_and_use(self):
         g = read("globe.js")
