@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v12"', sw)  # bumped for the subtle Back button on the last step
+        self.assertIn('"snowglobe-v13"', sw)  # bumped for the video/photo capture buttons
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):

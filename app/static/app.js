@@ -3,6 +3,7 @@ import { Globe } from "./globe.js";
 import { cutOut } from "./segment.js";
 import { LANGS, getLang, pickLang, setLang, t } from "./i18n.js";
 import { initFrost } from "./frost.js";
+import { canRecord, deliver, pickMimeType, recordGlobe, snapshot } from "./capture.js";
 import { hasSaved, renderShelf, saveToOutbox, saveToShelf } from "./shelf.js";
 
 const meta = (n) => document.querySelector(`meta[name="${n}"]`).content;
@@ -96,6 +97,46 @@ if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.request
 } else if (typeof DeviceMotionEvent !== "undefined") {
   startMotion();
 }
+
+// ---- video / photo capture (local only, nothing is uploaded) ------------
+const captureMsg = (text) => {
+  const el = VIEW_ID ? $("giftStatus") : $("status");
+  el.textContent = text;
+};
+async function finishCapture(file) {
+  const how = await deliver(file);
+  captureMsg(how === "cancelled" ? "" : t("captureDone"));
+}
+function initCapture() {
+  const vid = $("recVideo"), pic = $("recPhoto");
+  let busy = false;
+  const setBusy = (on) => { busy = on; vid.disabled = pic.disabled = on; };
+  vid.addEventListener("click", async () => {
+    if (busy) return;
+    if (!canRecord(globe.renderer.domElement) || !pickMimeType()) return captureMsg(t("errNoRecorder"));
+    setBusy(true);
+    const label = vid.textContent;
+    try {
+      const file = await recordGlobe({
+        globe, seconds: 4,
+        onTick: (n) => { vid.classList.add("rec"); vid.textContent = String(n); captureMsg(t("recording").replace("{n}", n)); },
+      });
+      await finishCapture(file);
+    } catch (err) {
+      captureMsg(t(err && err.name === "unsupported" ? "errNoRecorder" : "errCapture"));
+    } finally {
+      vid.classList.remove("rec"); vid.textContent = t("recVideo") || label; setBusy(false);
+    }
+  });
+  pic.addEventListener("click", async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await finishCapture(await snapshot(globe)); }
+    catch { captureMsg(t("errCapture")); }
+    finally { setBusy(false); }
+  });
+}
+initCapture();
 
 // ---- settings ------------------------------------------------------------
 const ENGRAVING_MAX = 30;  // characters (code points), same as the server
