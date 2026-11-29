@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v15"', sw)  # bumped for the new step order and finish screen
+        self.assertIn('"snowglobe-v16"', sw)  # bumped for the shake burst and the reflection tilt
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -463,8 +463,11 @@ class TestEditorSteps(unittest.TestCase):
         frame = g[g.index("  frame(now)"):]
         blk = frame[frame.index("if (this.auto"):frame.index("this.stepSnow(dt)")]
         self.assertIn("now - this.lastUser > USER_IDLE_MS", blk)
-        self.assertIn("this.pushSnow(SHAKE_ENERGY)", blk)
+        self.assertIn("this.pushBurst(SHAKE_ENERGY)", blk)
         self.assertNotIn("shake(", blk)
+        self.assertNotIn("lastUser", method("  pushBurst(energy)"))
+        self.assertNotIn("lastUser", method("  pushTail(energy)"))
+        self.assertIn("this.shake(", method("  shakeBurst(energy)"))
         ptr = g[g.index("  bindPointer("):g.index("  // Name of the part")]
         move = ptr[ptr.index('"pointermove"'):]
         self.assertLess(move.index("if (!down) return;"), move.index("this.lastUser ="))
@@ -476,7 +479,7 @@ class TestEditorSteps(unittest.TestCase):
         self.assertIn("  setAuto(on)", g)
 
     def test_auto_shake_matches_recording_shake(self):
-        rec = re.search(r"globe\.shake\(([0-9.]+)\)", read("capture.js"))
+        rec = re.search(r"globe\.shakeBurst\(([0-9.]+)\)", read("capture.js"))
         self.assertIsNotNone(rec)
         self.assertEqual(self.const("SHAKE_ENERGY"), float(rec.group(1)))
         self.assertEqual(self.const("AUTO_EVERY_MS"), 12000)
@@ -600,10 +603,26 @@ class TestEditorSteps(unittest.TestCase):
 
     def test_environment_room_tilted_before_pmrem(self):
         rot = self.g.index("room.rotation.x = -0.35")
+        roty = self.g.index("room.rotation.y = 0.7")
         upd = self.g.index("room.updateMatrixWorld(true)")
         gen = self.g.index("pmrem.fromScene(room")
         self.assertLess(rot, upd)
+        self.assertLess(roty, upd)
         self.assertLess(upd, gen)
+
+    def test_shake_is_a_burst_of_pulses(self):
+        g = self.g
+        self.assertEqual(self.const("SHAKE_PULSES"), 6)
+        self.assertEqual(self.const("SHAKE_GAP_MS"), 150)
+        method = lambda head: g[g.index(head):g.index("\n  }\n", g.index(head))]
+        tail = method("  pushTail(energy)")
+        self.assertIn("setTimeout", tail)
+        self.assertIn("SHAKE_GAP_MS", tail)
+        self.assertIn("this.pushSnow(energy)", method("  pushBurst(energy)"))
+        total = (self.const("SHAKE_PULSES") - 1) * self.const("SHAKE_GAP_MS")
+        self.assertLessEqual(total, 1000)
+        self.assertLess(total, self.const("USER_IDLE_MS"))
+        self.assertNotIn("setTimeout", method("  shake(energy)"))
 
 
 if __name__ == "__main__":

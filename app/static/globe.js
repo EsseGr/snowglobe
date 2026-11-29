@@ -41,7 +41,9 @@ const OPEN_DIST = 9.0;      // camera distance on wide screens in the open view 
 const AUTO_EVERY_MS = 12000; // closed view: a full shake this often, leaving time for the snow to settle
 const USER_IDLE_MS = 4000;   // the automatic shake waits this long after the last touch or shake by the person
 const SHAKE_ENERGY = 1.2;   // same as the recording's shake (capture.js)
-const TAP_SLOP = 6;         // px: a pointer that moves less than this is a tap, not a drag
+const SHAKE_PULSES = 6;     // a real phone shake is a run of pushes, not one: this many in a burst
+const SHAKE_GAP_MS = 150;   // between the pushes of a burst
+const TAP_SLOP = 6;        // px: a pointer that moves less than this is a tap, not a drag
 
 // Engraved ring: a metal band that hugs the lower part of the glass, on top of the base.
 const RING_Y0 = BASE_TOP;
@@ -316,6 +318,7 @@ export class Globe {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const room = new RoomEnvironment(this.renderer);
       room.rotation.x = -0.35; // move the window reflection off the figure's face
+      room.rotation.y = 0.7;   // ...and to the upper right of the glass, away from the faces
       room.updateMatrixWorld(true);
       this.scene.environment = pmrem.fromScene(room, 0.04).texture;
       pmrem.dispose();
@@ -604,6 +607,24 @@ export class Globe {
     this.pushSnow(energy);
   }
 
+  // A full shake: a run of pushes like a real phone shake, so all the snow is lifted as a cloud.
+  // The first push counts as the person's (like shake); the rest follow on timers.
+  shakeBurst(energy) {
+    this.shake(energy);
+    this.pushTail(energy);
+  }
+
+  // The same burst, automatic (does not touch lastUser).
+  pushBurst(energy) {
+    this.pushSnow(energy);
+    this.pushTail(energy);
+  }
+
+  // The pushes after the first one in a burst.
+  pushTail(energy) {
+    for (let i = 1; i < SHAKE_PULSES; i++) setTimeout(() => this.pushSnow(energy), i * SHAKE_GAP_MS);
+  }
+
   // Automatic shake on/off; the first one comes shortly after switching on.
   setAuto(on) {
     this.auto = !!on;
@@ -785,7 +806,7 @@ export class Globe {
     this.spin *= 0.92;
     if (this.photoMesh && this.shape === "sphere") this.photoMesh.rotation.y += dt * 0.4;
     if (this.auto && now >= this.nextAuto && now - this.lastUser > USER_IDLE_MS) {
-      this.pushSnow(SHAKE_ENERGY);
+      this.pushBurst(SHAKE_ENERGY);
       this.nextAuto = now + AUTO_EVERY_MS;
     }
     this.stepSnow(dt);

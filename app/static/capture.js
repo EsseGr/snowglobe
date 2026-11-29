@@ -51,7 +51,7 @@ export function recordGlobe({ globe, seconds = 4, onTick = () => {} }) {
     };
     try {
       rec.start(250);
-      globe.shake(1.2);
+      globe.shakeBurst(1.2);
     } catch (err) { return fail(err); }
     let left = seconds;
     onTick(left);
