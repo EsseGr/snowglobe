@@ -147,7 +147,7 @@ export function renderHomeStrip(root, { t, base, lang }) {
     li.appendChild(a);
     ul.appendChild(li);
   }
-  const title = root.querySelector(".home-title");
+  const title = root.querySelector(".home-title [data-i18n]");
   if (title) title.textContent = t("yourGlobes");
 }
 
