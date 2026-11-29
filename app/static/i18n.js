@@ -63,6 +63,9 @@ export const LANGS = {
     errNoRecorder: "Η εγγραφή βίντεο δεν υποστηρίζεται σε αυτή τη συσκευή.",
     errCapture: "Δεν ήταν δυνατή η λήψη.",
     captureDone: "Έτοιμο!",
+    shareFile: "Κοινοποίηση",
+    saveFile: "Λήψη",
+    shareReady: "Έτοιμο — πάτα «Κοινοποίηση»",
   },
   en: {
     _name: "English",
@@ -126,6 +129,9 @@ export const LANGS = {
     errNoRecorder: "Video recording is not supported on this device.",
     errCapture: "Could not capture.",
     captureDone: "Done!",
+    shareFile: "Share",
+    saveFile: "Download",
+    shareReady: "Ready — tap Share",
   },
 };
 

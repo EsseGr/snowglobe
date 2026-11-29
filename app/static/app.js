@@ -3,7 +3,7 @@ import { Globe } from "./globe.js";
 import { cutOut } from "./segment.js";
 import { LANGS, getLang, pickLang, setLang, t } from "./i18n.js";
 import { initFrost } from "./frost.js";
-import { canRecord, deliver, pickMimeType, recordGlobe, snapshot } from "./capture.js";
+import { canRecord, deliver, downloadFile, pickMimeType, recordGlobe, shareFile, snapshot } from "./capture.js";
 import { hasSaved, renderShelf, saveToOutbox, saveToShelf } from "./shelf.js";
 
 const meta = (n) => document.querySelector(`meta[name="${n}"]`).content;
@@ -103,18 +103,38 @@ const captureMsg = (text) => {
   const el = VIEW_ID ? $("giftStatus") : $("status");
   el.textContent = text;
 };
+let pendingFile = null;  // recorded file waiting for a fresh tap on "Share"
+const setPending = (file) => { pendingFile = file; $("capturePending").hidden = !file; };
 async function finishCapture(file) {
+  setPending(null);
   const how = await deliver(file);
-  captureMsg(how === "cancelled" ? "" : t("captureDone"));
+  if (how === "needs-tap") { setPending(file); captureMsg(t("shareReady")); }
+  else captureMsg(how === "cancelled" ? "" : t("captureDone"));
 }
 function initCapture() {
   const vid = $("recVideo"), pic = $("recPhoto");
+  $("shareBtn").addEventListener("click", () => {
+    const file = pendingFile;
+    if (!file) return;
+    // shareFile() reaches navigator.share synchronously, so the tap still counts as a user gesture
+    shareFile(file).then((how) => {
+      if (how === "shared") { setPending(null); captureMsg(t("captureDone")); }
+      else if (how === "needs-tap") captureMsg(t("shareReady"));
+    });
+  });
+  $("saveBtn").addEventListener("click", () => {
+    if (!pendingFile) return;
+    downloadFile(pendingFile);
+    setPending(null);
+    captureMsg(t("captureDone"));
+  });
   let busy = false;
   const setBusy = (on) => { busy = on; vid.disabled = pic.disabled = on; };
   vid.addEventListener("click", async () => {
     if (busy) return;
     if (!canRecord(globe.renderer.domElement) || !pickMimeType()) return captureMsg(t("errNoRecorder"));
     setBusy(true);
+    setPending(null);
     const label = vid.textContent;
     try {
       const file = await recordGlobe({
@@ -131,6 +151,7 @@ function initCapture() {
   pic.addEventListener("click", async () => {
     if (busy) return;
     setBusy(true);
+    setPending(null);
     try { await finishCapture(await snapshot(globe)); }
     catch { captureMsg(t("errCapture")); }
     finally { setBusy(false); }

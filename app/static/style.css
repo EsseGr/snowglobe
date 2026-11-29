@@ -53,6 +53,9 @@ body.view .panel { display: none; }
 .capture button:disabled { opacity: .6; }
 .capture button.rec::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
   border-radius: 50%; background: #e5322d; }
+.capture-pending { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: calc(100vw - 32px); }
+.capture #shareBtn, .capture #saveBtn { min-height:44px; min-width:44px; white-space: nowrap; }
+.capture #saveBtn { background: transparent; border-color: rgba(27, 36, 56, .15); }
 body.shelf-page .capture { display: none; }
 
 .links { display: flex; flex: 1 1 auto; min-width: 0; justify-content: flex-end; flex-wrap: nowrap;
