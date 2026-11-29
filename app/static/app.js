@@ -58,14 +58,14 @@ if (PAGE === "home") {
 }
 
 if (!webglOk()) {
-  if (PAGE === "home") $("hint").textContent = t("errWebgl");  // #status is inside the hidden panel
+  if (PAGE === "home") $("notice").textContent = t("errWebgl");  // #status is inside the hidden panel
   else $("status").textContent = t("errWebgl");
   throw new Error("no webgl");
 }
 
 const globe = new Globe($("stage"));
 
-// Free band for the globe on narrow screens: below the title/hint/motion pill, above the panel.
+// Free band for the globe on narrow screens: below the title and notice, above the panel.
 globe.insets = () => {
   const panel = $("panel");
   const stackBottom = $("stack").getBoundingClientRect().bottom;
@@ -97,14 +97,20 @@ function startMotion() {
     if (mag > 8 && now - last > 150) { last = now; globe.shake(mag / 12); }
   });
 }
-const motionBtn = $("motion");
 if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
-  motionBtn.hidden = false;
-  motionBtn.addEventListener("click", async () => {
+  // iOS asks on the first touch on the globe. A finger only counts as user activation when it lifts (pointerup).
+  // On the gift page the frost layer covers the canvas and takes the touches, so it listens too.
+  const targets = [$("stage"), $("frost")];
+  const onTouch = async () => {
     try {
-      if ((await DeviceMotionEvent.requestPermission()) === "granted") { startMotion(); motionBtn.hidden = true; }
-    } catch { /* user declined */ }
-  });
+      const answer = await DeviceMotionEvent.requestPermission();
+      if (answer === "granted" || answer === "denied") {
+        for (const el of targets) el.removeEventListener("pointerup", onTouch);
+        if (answer === "granted") startMotion();
+      }
+    } catch { /* no activation this time: ask again on the next touch */ }
+  };
+  for (const el of targets) el.addEventListener("pointerup", onTouch);
 } else if (typeof DeviceMotionEvent !== "undefined") {
   startMotion();
 }
@@ -281,7 +287,7 @@ async function initView() {
     document.body.classList.remove("view");
     $("panel").hidden = true;
     $("status").textContent = t("errNotFound");
-    $("hint").textContent = t("errNotFound");
+    $("notice").textContent = t("errNotFound");
   }
   if (from !== null) initGift(from);
 }
@@ -337,6 +343,7 @@ function addBadge(parent) {
   b.className = "badge";
   b.dataset.i18n = "premium";
   b.textContent = t("premium");
+  parent.appendChild(document.createTextNode(" "));
   parent.appendChild(b);
 }
 async function showPremiumBadges() {
@@ -366,7 +373,10 @@ function drawStep() {
 }
 
 function showStep(n) {
+  const prev = step;
   step = Math.max(1, Math.min(STEPS, n));
+  // Messages like "Copied" belong to the step they appeared on; a running task's message stays.
+  if (step !== prev) status(segmenting ? "segmenting" : uploading ? "uploading" : "");
   for (const el of document.querySelectorAll(".step")) el.hidden = +el.dataset.step !== step;
   $("back").hidden = step === 1;
   $("back").classList.toggle("subtle", step === STEPS);

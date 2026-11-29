@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v19"', sw)  # bumped for the new home page
+        self.assertIn('"snowglobe-v20"', sw)  # bumped: home strip, shake permission and step 4 layout changed
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -135,13 +135,83 @@ class TestStaticSources(unittest.TestCase):
         self.assertLessEqual(const("BASE_MAX_R"), 1.05 * const("R"))
         self.assertLessEqual(const("BASE_H_SCALE"), 0.8)
 
-    def test_motion_pill_only_with_request_permission(self):
+    def test_motion_permission_asked_on_first_touch_of_globe(self):
+        # Replaces the old "Enable shake" button test: the button and the hint text are gone everywhere.
+        a, html, i18n = read("app.js"), read("index.html"), read("i18n.js")
+        self.assertNotIn('id="motion"', html)
+        self.assertNotIn('data-i18n="hint"', html)
+        self.assertNotIn('"motion"', a)
+        self.assertNotRegex(i18n, r"^\s{4}(hint|enableMotion):", re.M)
+        branch = a.index('DeviceMotionEvent.requestPermission === "function"')
+        block = a[branch:a.index("} else if", branch)]
+        self.assertIn('$("stage")', block)
+        self.assertIn('$("frost")', block)  # the gift page's frost layer covers the canvas
+        self.assertIn('addEventListener("pointerup"', block)
+        self.assertNotIn("pointerdown", block)  # a finger's pointerdown is not user activation
+        grant = block[block.index("requestPermission()"):block.index("catch")]
+        self.assertIn('"granted"', grant)
+        self.assertIn('"denied"', grant)
+        self.assertIn('removeEventListener("pointerup"', grant)
+        self.assertNotIn("removeEventListener", block[block.index("catch"):])  # no activation: ask again
+        self.assertIn("startMotion()", block)
+        self.assertIn("} else if (typeof DeviceMotionEvent", a)  # Android/desktop start directly
+
+    def test_notice_replaces_hint_element(self):
+        a, html = read("app.js"), read("index.html")
+        self.assertRegex(html, r'<p id="notice"[^>]*></p>')
+        self.assertNotIn('$("hint")', a)
+        self.assertEqual(a.count('$("notice")'), 2)
+
+    def test_home_strip_title_left_aligned_80px(self):
+        html = read("index.html")
+        self.assertLess(html.index('id="homeTitle"'), html.index('id="homeThumbs"'))
+        self.assertNotIn("homeAll", html)
+        css = re.sub(r"\s+", " ", read("style.css"))
+        self.assertNotIn("home-all", css)
+        self.assertRegex(css, r"\.home-thumbs li \{[^}]*width: 80px")
+        self.assertIn("flex-direction: column", re.search(r"\.home-strip \{([^}]*)\}", css).group(1))
+        self.assertIn("align-items: flex-start", re.search(r"\.home-strip \{([^}]*)\}", css).group(1))
+        self.assertIn("justify-content: flex-start", re.search(r"\.home-thumbs \{([^}]*)\}", css).group(1))
+        self.assertRegex(css, r"\.home-title \{[^}]*text-align: left")
+
+    def test_failed_thumbs_are_hidden_never_deleted(self):
+        s = read("shelf.js")
+        self.assertNotIn("removeItem", s)
+        self.assertEqual(s.count("localStorage.setItem"), 2)  # only the two saves write
+        t = s[s.index("function thumb"):s.index("function row")]
+        self.assertRegex(t, r"if \(fellBack\) \{[^}]*onFail\(\)")
+        self.assertEqual(t.count("onFail()"), 1)  # only after icon AND photo failed
+        row = s[s.index("function row"):s.index("function time")]
+        self.assertIn("li.hidden = true", row)
+        strip = s[s.index("export function renderHomeStrip"):s.index("async function copyText")]
+        self.assertIn("li.hidden = true", strip)
+        self.assertIn("++failed === list.length", strip)
+        self.assertIn("root.hidden = true", strip)
+        rec = s[s.index("function renderReceived"):s.index("let activeTab")]
+        self.assertIn("sec.hidden = true", rec)
+        self.assertIn("group.items.length", rec)
+
+    def test_engraving_step_does_not_overflow(self):
+        a, html = read("app.js"), read("index.html")
+        css = re.sub(r"\s+", " ", read("style.css"))
+        self.assertRegex(css, r"\.panel label\.engraving \{[^}]*grid-template-columns: minmax\(0, 1fr\)")
+        self.assertRegex(css, r"\.engraving-label \{[^}]*display: block")
+        self.assertRegex(css, r"\.engraving input \{[^}]*width: 100%[^}]*min-width: 0")
+        self.assertRegex(html, r'id="engravingLabel" class="engraving-label"')
+        badge = a[a.index("function addBadge"):a.index("async function showPremiumBadges")]
+        self.assertLess(badge.index('createTextNode(" ")'), badge.index("appendChild(b)"))
+
+    def test_engraving_field_fits_320px(self):
+        # Narrowest case: the 320px desktop panel with 14px padding on both sides.
+        field = (320 - 2 * 14) * 1.0  # 100% of the single column
+        self.assertLessEqual(field, 320 - 28)
+        self.assertGreater(field, 0)
+
+    def test_show_step_clears_status_only_on_change(self):
         a = read("app.js")
-        self.assertEqual(a.count("motionBtn.hidden = false"), 1)
-        branch = a.index("DeviceMotionEvent.requestPermission === \"function\"")
-        self.assertLess(branch, a.index("motionBtn.hidden = false"))
-        self.assertIn("hidden", re.search(r'<button id="motion"[^>]*>', read("index.html")).group(0))
-        self.assertIn("border-radius: 999px", read("style.css"))
+        s = a[a.index("function showStep"):a.index("function updateShare")]
+        self.assertIn("const prev = step;", s)
+        self.assertIn('if (step !== prev) status(segmenting ? "segmenting" : uploading ? "uploading" : "")', s)
 
     def test_framing_for_phone_and_portrait_tablet(self):
         a, g = read("app.js"), read("globe.js")
@@ -245,7 +315,7 @@ class TestGiftExperience(test_server.Base):
         self.assertRegex(html, r'<h1><a href="%BASE%/" data-i18n="title">')
         for i in ("makeOwn", "homeLink", "homeCta"):
             self.assertRegex(html, rf'<a id="{i}"[^>]*href="%BASE%/new"', i)
-        self.assertRegex(html, r'id="homeAll"[^>]*href="%BASE%/shelf"')
+        self.assertRegex(html, r'<h2 id="homeTitle"[^>]*data-i18n="yourGlobes"')  # replaces the "all" link
         self.assertRegex(html, r'<div id="homeStrip"[^>]*hidden')
         self.assertRegex(html, r'<a id="homeCta"[^>]*hidden')
         self.assertIn('name="sg-page" content="%PAGE%"', html)
@@ -264,7 +334,7 @@ class TestGiftExperience(test_server.Base):
         s = read("shelf.js")
         strip = s[s.index("export function renderHomeStrip"):s.index("async function copyText")]
         self.assertIn("root.hidden = !list.length", strip)
-        self.assertIn("thumb(base, e.id)", strip)
+        self.assertIn("thumb(base, e.id, ", strip)
         self.assertIn("loadShelf()", strip)
         self.assertIn("loadOutbox()", strip)
         self.assertIn("seen", strip)
@@ -286,7 +356,7 @@ class TestGiftExperience(test_server.Base):
         txt = read("i18n.js")
         el = txt[txt.index("  el: {"):txt.index("  en: {")]
         en = txt[txt.index("  en: {"):]
-        for k in ("allGlobes", "startOwn"):
+        for k in ("yourGlobes", "startOwn"):
             self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
             self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
 

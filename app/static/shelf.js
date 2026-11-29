@@ -77,7 +77,8 @@ export function groupBySender(list) {
 }
 
 // The globe's icon; old globes have none (404), so it falls back once to their photo.
-function thumb(base, id) {
+// onFail runs only when both failed. Nothing is ever removed from storage because of it.
+function thumb(base, id, onFail) {
   const img = document.createElement("img");
   img.className = "thumb";
   img.alt = "";
@@ -86,7 +87,7 @@ function thumb(base, id) {
   const api = `${base}/api/globes/${encodeURIComponent(id)}`;
   let fellBack = false;
   img.addEventListener("error", () => {
-    if (fellBack) { img.hidden = true; return; }
+    if (fellBack) { img.hidden = true; if (onFail) onFail(); return; }
     fellBack = true;
     img.src = `${api}/photo`;
   });
@@ -94,11 +95,11 @@ function thumb(base, id) {
   return img;
 }
 
-function row(e, { base, lang }) {
+function row(e, { base, lang }, onHide) {
   const li = document.createElement("li");
   const a = document.createElement("a");
   a.href = `${base}/g/${encodeURIComponent(e.id)}`;
-  a.appendChild(thumb(base, e.id));
+  a.appendChild(thumb(base, e.id, () => { li.hidden = true; if (onHide) onHide(); }));
   const label = document.createElement("span");
   label.className = "thumb-label";
   const who = e.from.trim();
@@ -124,7 +125,7 @@ function time(saved) {
 }
 
 // Home page row: received and outgoing globes together, newest first, thumbnails only.
-// The whole strip (including the "all" link) is hidden when there is nothing on the shelf.
+// The whole strip is hidden when there is nothing on the shelf, or when none of the thumbnails loads.
 export function renderHomeStrip(root, { t, base, lang }) {
   const seen = new Set();
   const list = [...loadShelf(), ...loadOutbox()].filter((e) => !seen.has(e.id) && seen.add(e.id));
@@ -132,18 +133,22 @@ export function renderHomeStrip(root, { t, base, lang }) {
   const ul = root.querySelector("ul");
   ul.textContent = "";
   root.hidden = !list.length;
+  let failed = 0;
   for (const e of list) {
     const li = document.createElement("li");
     const a = document.createElement("a");
     a.href = `${base}/g/${encodeURIComponent(e.id)}`;
     const who = e.from.trim();
     a.setAttribute("aria-label", who ? `${who} · ${formatDate(e.saved, lang)}` : formatDate(e.saved, lang));
-    a.appendChild(thumb(base, e.id));
+    a.appendChild(thumb(base, e.id, () => {
+      li.hidden = true;
+      if (++failed === list.length) root.hidden = true;
+    }));
     li.appendChild(a);
     ul.appendChild(li);
   }
-  const all = root.querySelector(".home-all");
-  if (all) all.textContent = t("allGlobes");
+  const title = root.querySelector(".home-title");
+  if (title) title.textContent = t("yourGlobes");
 }
 
 async function copyText(text) {
@@ -207,7 +212,9 @@ function renderReceived(root, { t, base, lang }) {
     sec.appendChild(h);
     const ul = document.createElement("ul");
     ul.className = "grid";
-    for (const e of group.items) ul.appendChild(row(e, { base, lang }));
+    let hidden = 0;
+    const onHide = () => { if (++hidden === group.items.length) sec.hidden = true; };
+    for (const e of group.items) ul.appendChild(row(e, { base, lang }, onHide));
     sec.appendChild(ul);
     root.appendChild(sec);
   }
