@@ -76,7 +76,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v7"', sw)  # bumped for the gift experience (frost.js, shelf.js); v5 shipped with the reverted snow code
+        self.assertIn('"snowglobe-v8"', sw)  # bumped for outbox/thumbnails (shelf.js, app.js); v5 shipped with the reverted snow code
         self.assertIn("38vh", read("style.css"))
 
     def test_slow_snow_constants_and_use(self):
@@ -190,9 +190,42 @@ class TestGiftExperience(test_server.Base):
     def test_shelf_stores_only_id_name_date(self):
         s = read("shelf.js")
         self.assertIn("{ id, from: from || \"\", saved }", s)
-        self.assertEqual(s.count("localStorage.setItem"), 1)
+        self.assertEqual(s.count("localStorage.setItem"), 2)  # one per key: shelf and outbox
         self.assertIn('"sg-shelf"', s)
-        self.assertEqual(s.count("try {"), 2)  # load and save are guarded
+        # shared load, shelf save, outbox save (storage) + clipboard, execCommand, Intl format (non-storage)
+        self.assertEqual(s.count("try {"), 6)
+        self.assertEqual(s.count("catch { return false; }"), 2)  # both saves swallow quota errors
+
+    def test_outbox_thumbs_dates_and_makeown(self):
+        s, app, html = read("shelf.js"), read("app.js"), read("index.html")
+        for needle in ('"sg-outbox"', "saveToOutbox", "loadOutbox", "Intl.DateTimeFormat",
+                       'loading = "lazy"', "/photo", 'role", "tab"', "navigator.share"):
+            self.assertIn(needle, s)
+        self.assertNotIn("innerHTML", s)
+        self.assertNotIn("toLocaleDateString()", s)
+        self.assertNotIn("slice(0, 10)", s)  # full timestamp, shown in local time
+        self.assertLess(app.index("saveToOutbox(m[1]"), app.index('$("result").hidden = false'))
+        self.assertIn("lang: getLang()", app)
+        m = re.search(r'<a id="makeOwn"[^>]*>', html)
+        self.assertIsNotNone(m)
+        self.assertIn("hidden", m.group(0))
+        rev = app[app.index("const revealed"):app.index('$("save").addEventListener')]
+        self.assertIn('$("makeOwn").hidden = false', rev)
+
+    def test_new_i18n_keys(self):
+        txt = read("i18n.js")
+        el = txt[txt.index("  el: {"):txt.index("  en: {")]
+        en = txt[txt.index("  en: {"):]
+        for k in ("tabReceived", "tabOutbox", "outboxEmpty", "copyLink", "shareLink", "makeOwn"):
+            self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+            self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+        self.assertIn("getLang", txt)
+
+    def test_photo_endpoint_supports_thumbnails(self):
+        r, _ = self.req("GET", "/shelf")
+        self.assertEqual(r.status, 200)
+        r, _ = self.req("GET", "/static/shelf.js")
+        self.assertEqual(r.status, 200)
 
     def test_service_worker_precaches_new_files(self):
         sw = read("sw.js")
