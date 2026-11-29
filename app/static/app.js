@@ -99,7 +99,7 @@ if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.request
 
 // ---- settings ------------------------------------------------------------
 const ENGRAVING_MAX = 30;  // characters (code points), same as the server
-const choice = { shape: "plaque", base: "wood" };  // the piece options picked with the chips
+const choice = { shape: "plaque", base: "" };  // the piece options picked with the chips (base: see initEditor)
 function readConfig() {
   const c = {
     shape: choice.shape,
@@ -248,19 +248,33 @@ async function showPremiumBadges() {
   } catch { /* no badges, everything still works */ }
 }
 
-let activePart = null;
-function showPart(part) {
-  activePart = part;
-  globe.setOpen(true);
-  $("options").hidden = false;
-  for (const el of document.querySelectorAll(".opt")) el.hidden = el.dataset.part !== part;
-  for (const el of document.querySelectorAll(".part")) el.setAttribute("aria-pressed", String(el.dataset.part === part));
+// ---- steps ---------------------------------------------------------------
+const STEPS = 4;
+const STEP_KEY = { 1: "stepPhoto", 2: "stepFigure", 3: "stepRingBase", 4: "stepSnow" };
+const STEP_PART = { 1: "figure", 2: "figure", 3: "ring", 4: "glass" };  // what the open view focuses on
+const PART_STEP = { figure: 2, ring: 3, base: 3, glass: 4 };            // a tap on a part jumps to its step
+const CREATE_FROM_STEP = 2;
+let step = 1;
+let segmenting = false, uploading = false;  // the only things (besides the photo) that keep "share" off
+let engravingTouched = false;               // the person changed or cleared the engraving themselves
+
+function drawStep() {
+  $("stepInd").textContent = `${step}/${STEPS} · ${t(STEP_KEY[step])}`;
 }
-function closeParts() {
-  activePart = null;
-  globe.setOpen(false);
-  $("options").hidden = true;
-  for (const el of document.querySelectorAll(".part")) el.setAttribute("aria-pressed", "false");
+
+function showStep(n) {
+  step = Math.max(1, Math.min(STEPS, n));
+  for (const el of document.querySelectorAll(".step")) el.hidden = +el.dataset.step !== step;
+  $("back").hidden = step === 1;
+  $("next").hidden = step === STEPS;
+  $("share").hidden = step < CREATE_FROM_STEP;
+  globe.setOpen(true);
+  globe.focus(STEP_PART[step]);
+  drawStep();
+}
+
+function updateShare() {
+  $("share").disabled = !photoBlob || segmenting || uploading;
 }
 
 async function resizePhoto(file) {
@@ -279,22 +293,28 @@ async function resizePhoto(file) {
 function initEditor() {
   globe.setTexture(placeholder());
   select("shape", choice.shape);
-  select("base", choice.base);
+  // The default base is the one marked checked in the page.
+  select("base", document.querySelector('.chip[data-kind="base"][aria-checked="true"]').dataset.value);
+  $("engraving").value = t("engravingDefault");
   applyConfig(readConfig());
   for (const id of ["amount", "size", "color", "engraving"]) {
     $(id).addEventListener("input", () => applyConfig(readConfig()));
   }
+  $("engraving").addEventListener("input", () => { engravingTouched = true; });
+  rerender = () => {
+    drawStep();
+    if (!engravingTouched) { $("engraving").value = t("engravingDefault"); applyConfig(readConfig()); }
+  };
   for (const el of document.querySelectorAll(".chip")) {
     el.addEventListener("click", () => {
       select(el.dataset.kind, el.dataset.value);
       if (el.dataset.kind === "shape" && photoCanvas) showPhoto(); else applyConfig(readConfig());
     });
   }
-  for (const el of document.querySelectorAll(".part")) {
-    el.addEventListener("click", () => (activePart === el.dataset.part ? closeParts() : showPart(el.dataset.part)));
-  }
-  $("done").addEventListener("click", closeParts);
-  globe.onPick = showPart;
+  $("back").addEventListener("click", () => showStep(step - 1));
+  $("next").addEventListener("click", () => showStep(step + 1));
+  globe.onPick = (part) => showStep(PART_STEP[part] || step);
+  showStep(1);
   showPremiumBadges();
   $("photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -308,7 +328,7 @@ function initEditor() {
       setCutoutAvailable(false);
       if (choice.shape === "cutout") select("shape", "plaque");
       showPhoto();
-      $("share").disabled = true;  // until we know whether this becomes a cut-out
+      segmenting = true; updateShare();  // until we know whether this becomes a cut-out
       status("segmenting");
       await new Promise((r) => setTimeout(r, 50));  // let the message paint before the heavy work
       let cut = null;
@@ -317,11 +337,10 @@ function initEditor() {
         if (cut) cutBlob = await encodeCutout(cut.canvas);
       } catch (err) {
         console.warn("cut-out failed", err);
-        if (mine === job) { $("share").disabled = false; status("errGeneric"); }
+        if (mine === job) status("errGeneric");
         return;  // the plaque with the original photo stays
       }
       if (mine !== job) return;
-      $("share").disabled = false;
       if (!cut) { status("noPeople"); return; }
       cutCanvas = cut.canvas;
       setCutoutAvailable(true);
@@ -329,12 +348,16 @@ function initEditor() {
       showPhoto();
       status("");
     } catch { if (mine === job) status("errGeneric"); }
+    finally {
+      // Only the latest photo clears the flag; an older job leaves it to the newer one.
+      if (mine === job) { segmenting = false; updateShare(); }
+    }
   });
   $("share").addEventListener("click", async () => {
     const cutShape = readConfig().shape === "cutout" && cutBlob;
     const body = cutShape ? cutBlob : photoBlob;
     if (!body) return;
-    $("share").disabled = true;
+    uploading = true; updateShare();
     status("uploading");
     try {
       const q = encodeURIComponent(JSON.stringify(readConfig()));
@@ -352,7 +375,7 @@ function initEditor() {
       const code = +err.message;
       status(code === 413 ? "errTooLarge" : code === 415 ? "errType" : code === 429 ? "errRate" : "errGeneric");
     }
-    $("share").disabled = false;
+    uploading = false; updateShare();
   });
   $("copy").addEventListener("click", async () => {
     $("link").select();

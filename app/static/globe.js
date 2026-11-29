@@ -7,6 +7,7 @@ const SNOW_WOBBLE = 0.0055;
 const R = 1.5;          // glass radius
 const FLOOR = -1.05;    // y of the snow bed (flat edge of the mound)
 const MAX_SNOW = 3000;
+const SNOW_LIM = R - 0.08;  // flakes stay inside this radius
 const MOUND_R = 1.05;   // radius of the snow mound
 const MOUND_H = 0.35;   // height of the mound at its centre
 const BASE_TOP = FLOOR - 0.1;
@@ -30,7 +31,11 @@ const FPS_BAD_WINDOWS = 2;
 const FPS_MAX_DT_MS = 250;
 
 // Open view: how far each part moves along y (glass up, base down) and how long the move takes.
-const OPEN_DY = { glass: 0.85, figure: 0.2, ring: -0.2, base: -0.55 };
+// The figure, its snow bed and the flakes move with the glass, so the flakes fill the whole raised glass.
+const OPEN_DY = { glass: 0.85, figure: 0.85, ring: -0.2, base: -0.55 };
+const FOCUS_Y = { glass: 0.85, figure: 0.55, ring: -1.2, base: -1.7 };  // open-view centre of each part
+const FOCUS_MAX = 0.3;      // the camera follows a part by at most this much along y
+const FOCUS_SPEED = 6;      // 1/s
 const OPEN_SPEED = 3.5;     // 1/s: a full open or close takes ~0.3 s
 const OPEN_DIST = 9.0;      // camera distance on wide screens in the open view (closed: 7.5)
 const TAP_SLOP = 6;         // px: a pointer that moves less than this is a tap, not a drag
@@ -190,6 +195,11 @@ function mound(x, z) {
   return FLOOR + MOUND_H * k * Math.sqrt(k) + 0.06 * (valueNoise(x * 3, z * 3) - 0.5) * k;
 }
 
+// Where a flake comes to rest: the mound, or the lower inside of the glass where that is higher.
+function snowFloor(x, z) {
+  return Math.max(mound(x, z), -Math.sqrt(Math.max(0, SNOW_LIM * SNOW_LIM - x * x - z * z)));
+}
+
 function moundGeometry() {
   const geo = new THREE.SphereGeometry(MOUND_R, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2);
   const p = geo.attributes.position;
@@ -277,7 +287,7 @@ function engravingTexture(text) {
 
 function physicalGlass() {
   return new THREE.MeshPhysicalMaterial({ color: 0xffffff, transmission: 1, ior: 1.5, thickness: 0.2,
-    roughness: 0.05, clearcoat: 1, side: THREE.FrontSide, depthWrite: false });
+    roughness: 0.05, clearcoat: 1, envMapIntensity: 0.55, side: THREE.FrontSide, depthWrite: false });
 }
 
 function simpleGlass() {
@@ -311,7 +321,7 @@ export class Globe {
     }
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.15));
     const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-    sun.position.set(3, 5, 4);
+    sun.position.set(-5, 5, 2);  // the highlight on the glass sits upper left, off the face
     this.scene.add(sun);
 
     this.group = new THREE.Group();
@@ -326,6 +336,8 @@ export class Globe {
     }
     this.open = false;
     this.openK = 0;
+    this.focusY = 0;      // current camera pan along y (open view only)
+    this.focusGoal = 0;
     this.onPick = null;
 
     this.shadowTex = shadowTexture();
@@ -476,6 +488,16 @@ export class Globe {
     this.open = !!on;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) this.openK = this.open ? 1 : 0;
     this.applyOpen();
+  }
+
+  // Pans the open-view camera towards a part ("glass", "figure", "ring", "base"), within FOCUS_MAX.
+  focus(part) {
+    const y = FOCUS_Y[part];
+    this.focusGoal = y === undefined ? 0 : Math.max(-FOCUS_MAX, Math.min(FOCUS_MAX, y));
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.focusY = this.focusGoal;
+      this.applyPose();
+    }
   }
 
   applyOpen() {
@@ -639,13 +661,14 @@ export class Globe {
     if (!this.poses) return;
     const cam = this.camera, [a, b] = this.poses, k = this.openK * this.openK * (3 - 2 * this.openK);
     const mix = (x, y) => x + (y - x) * k;
+    const pan = this.focusY * k;
     if (a.offY === undefined) {
-      cam.position.set(0, 0.3, mix(a.d, b.d));
-      cam.lookAt(0, 0, 0);
+      cam.position.set(0, 0.3 + pan, mix(a.d, b.d));
+      cam.lookAt(0, pan, 0);
       cam.clearViewOffset();
     } else {
-      cam.position.set(0, 0.8, mix(a.d, b.d));
-      cam.lookAt(0, -0.2, 0);
+      cam.position.set(0, 0.8 + pan, mix(a.d, b.d));
+      cam.lookAt(0, -0.2 + pan, 0);
       cam.setViewOffset(this.vw, this.vh, 0, mix(a.offY, b.offY), this.vw, this.vh);
     }
     cam.updateProjectionMatrix();
@@ -663,6 +686,7 @@ export class Globe {
       pts.push([0, up + R * Math.sin(a), R * Math.cos(a)], [R * Math.cos(a), up, R * Math.sin(a)]);
       pts.push([BASE_MAX_R * Math.cos(a), down + BASE_BOTTOM, BASE_MAX_R * Math.sin(a)]);
     }
+    if (open) pts.push([0, OPEN_DY.glass + R + FOCUS_MAX, 0], [0, OPEN_DY.base + BASE_BOTTOM - FOCUS_MAX, 0]);  // room to pan
     const place = (d) => {
       cam.position.set(0, 0.8, d);
       cam.lookAt(0, -0.2, 0);
@@ -695,20 +719,20 @@ export class Globe {
     for (let i = 0; i < n; i++) {
       const k = i * 3;
       const near = p[k + 1] < NEAR_FLOOR;
-      if (near && v[k] === 0 && v[k + 1] === 0 && v[k + 2] === 0 && p[k + 1] <= mound(p[k], p[k + 2])) continue;
+      if (near && v[k] === 0 && v[k + 1] === 0 && v[k + 2] === 0 && p[k + 1] <= snowFloor(p[k], p[k + 2])) continue;
       v[k + 1] -= SNOW_GRAVITY * dt;
       v[k] = v[k] * drag + Math.sin(t * 1.3 + i) * SNOW_WOBBLE * dt * 60;
       v[k + 1] *= drag;
       v[k + 2] = v[k + 2] * drag + Math.cos(t * 1.1 + i * 1.7) * SNOW_WOBBLE * dt * 60;
       p[k] += v[k] * dt; p[k + 1] += v[k + 1] * dt; p[k + 2] += v[k + 2] * dt;
       if (p[k + 1] < NEAR_FLOOR) {
-        const g = mound(p[k], p[k + 2]);
+        const g = snowFloor(p[k], p[k + 2]);
         if (p[k + 1] <= g) {
           p[k + 1] = g - Math.random() * 0.02;
           v[k] = v[k + 1] = v[k + 2] = 0;
         }
       }
-      const r = Math.hypot(p[k], p[k + 1], p[k + 2]), lim = R - 0.08;
+      const r = Math.hypot(p[k], p[k + 1], p[k + 2]), lim = SNOW_LIM;
       if (r > lim) {
         const s = lim / r;
         p[k] *= s; p[k + 1] *= s; p[k + 2] *= s;
@@ -730,6 +754,11 @@ export class Globe {
       const step = OPEN_SPEED * dt;
       this.openK = Math.abs(goal - this.openK) <= step ? goal : this.openK + Math.sign(goal - this.openK) * step;
       this.applyOpen();
+    }
+    if (this.focusY !== this.focusGoal) {
+      const d = this.focusGoal - this.focusY;
+      this.focusY = Math.abs(d) < 0.002 ? this.focusGoal : this.focusY + d * Math.min(1, FOCUS_SPEED * dt);
+      this.applyPose();
     }
     this.group.rotation.y += this.spin;
     this.spin *= 0.92;
