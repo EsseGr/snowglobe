@@ -266,6 +266,7 @@ function showStep(n) {
   step = Math.max(1, Math.min(STEPS, n));
   for (const el of document.querySelectorAll(".step")) el.hidden = +el.dataset.step !== step;
   $("back").hidden = step === 1;
+  $("back").classList.toggle("subtle", step === STEPS);
   $("next").hidden = step === STEPS;
   $("share").hidden = step < CREATE_FROM_STEP;
   globe.setOpen(true);
