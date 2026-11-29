@@ -93,21 +93,25 @@ body.shelf-page .capture { display: none; }
 .gift p { margin: 0; }
 .gift-title { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .gift-hint { font-size: .9rem; opacity: .85; }
-#a2hs { font-size: .85rem; padding: 6px 14px; }
+.linklike { background: none; border: 0; color: inherit; font: inherit; font-size: .85rem; opacity: .8;
+  text-decoration: underline; min-height: 44px; padding: 0 8px; cursor: pointer; }
 #a2hsHelp { max-width: 28em; }
 
 body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display: none; }
 .shelf { position: fixed; inset: 0; overflow-y: auto; padding: calc(56px + env(safe-area-inset-top)) 16px 24px;
   max-width: 640px; margin: 0 auto; }
 .shelf-group h2 { margin: 18px 0 6px; font-size: 1.05rem; overflow-wrap: anywhere; }
-.shelf-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.shelf-group a, .outbox a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: #26396b; color: #eef3ff;
-  text-decoration: none; }
-.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; background: #1b2a52; flex: none; }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.grid li { min-width: 0; }
+.grid a { display: flex; flex-direction: column; gap: 6px; color: #eef3ff; text-decoration: none; }
+.thumb { display: block; width: 100%; aspect-ratio: 1; height: auto; object-fit: cover; border-radius: 12px; background: #1b2a52; }
+.thumb-label { display: flex; flex-direction: column; font-size: .8rem; line-height: 1.25; min-width: 0; }
+.thumb-name { font-weight: 600; overflow-wrap: anywhere; }
+.thumb-date { opacity: .75; }
 .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
 .tabs button { flex: 1; }
 .tabs button.active { background: #3d6bff; border-color: #3d6bff; font-weight: 600; }
-.outbox { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .outbox li { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .outbox li a { min-width: 0; }
 .outbox li a span { min-width: 0; overflow-wrap: anywhere; }

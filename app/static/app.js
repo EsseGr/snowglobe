@@ -227,7 +227,7 @@ function initGift(from) {
   const saved = () => hasSaved(id);
   const draw = () => {
     $("giftTitle").textContent = from ? t("giftFrom").replace("{name}", from) : t("giftAnon");
-    $("save").textContent = t(saved() ? "savedShelf" : "saveShelf");
+    $("save").textContent = t("saveShelf");
   };
   rerender = draw;
   draw();
@@ -235,17 +235,15 @@ function initGift(from) {
   globe.resize();
   const revealed = () => {
     $("giftHint").hidden = true;
-    $("save").hidden = false;
-    $("save").disabled = saved();
+    $("save").hidden = saved();  // already on the shelf: nothing to save
     $("makeOwn").hidden = false;
     $("capture").hidden = false;
     initAddHome();
   };
   $("save").addEventListener("click", () => {
-    if (saveToShelf(id, from)) { draw(); $("save").disabled = true; $("giftStatus").textContent = ""; }
+    if (saveToShelf(id, from)) { $("save").hidden = true; $("giftStatus").textContent = ""; }
     else $("giftStatus").textContent = t("errSave");
   });
-  if (saved()) { revealed(); return; }  // second visit: no frost
   $("frost").hidden = false;
   initFrost({
     canvas: $("frost"),

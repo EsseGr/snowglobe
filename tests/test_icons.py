@@ -201,7 +201,7 @@ class TestIconClient(unittest.TestCase):
         for k in ("addHome", "addHomeIos", "iconFailed"):
             self.assertIn(k, set(re.findall(r"^\s{4}(\w+):", el, re.M)))
             self.assertIn(k, set(re.findall(r"^\s{4}(\w+):", en, re.M)))
-        self.assertIn("Στην αρχική οθόνη", el)
+        self.assertIn("Βάλε την στην οθόνη του κινητού", el)
 
     def test_button_hidden_until_revealed(self):
         self.assertRegex(read("index.html"), r'<button id="a2hs"[^>]*\bhidden\b')
