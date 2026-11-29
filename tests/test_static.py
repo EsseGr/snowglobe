@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v16"', sw)  # bumped for the shake burst and the reflection tilt
+        self.assertIn('"snowglobe-v17"', sw)  # bumped for the per-globe icons and generic PNG icons
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):

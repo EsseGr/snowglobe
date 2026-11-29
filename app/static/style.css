@@ -93,6 +93,8 @@ body.shelf-page .capture { display: none; }
 .gift p { margin: 0; }
 .gift-title { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
 .gift-hint { font-size: .9rem; opacity: .85; }
+#a2hs { font-size: .85rem; padding: 6px 14px; }
+#a2hsHelp { max-width: 28em; }
 
 body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display: none; }
 .shelf { position: fixed; inset: 0; overflow-y: auto; padding: calc(56px + env(safe-area-inset-top)) 16px 24px;
