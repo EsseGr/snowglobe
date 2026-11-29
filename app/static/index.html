@@ -7,26 +7,31 @@
   <meta name="sg-base" content="%BASE%">
   <meta name="sg-view" content="%VIEW%">
   <meta name="sg-lang" content="%LANG%">
+  <meta name="sg-page" content="%PAGE%">
   <title>Snowglobe</title>
   <link rel="manifest" href="%MANIFEST%">
   <link rel="apple-touch-icon" href="%TOUCH%">
   <link rel="icon" href="%BASE%/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="%BASE%/static/style.css">
 </head>
-<body>
+<body class="page-%PAGE%">
   <canvas id="stage"></canvas>
   <canvas id="frost" hidden></canvas>
 
   <header class="bar">
-    <h1 data-i18n="title">Snowglobe</h1>
+    <h1><a href="%BASE%/" data-i18n="title">Snowglobe</a></h1>
     <nav class="links">
       <a id="shelfLink" href="%BASE%/shelf" data-i18n="shelf"></a>
-      <a id="homeLink" href="%BASE%/" data-i18n="newGlobe" hidden></a>
+      <a id="homeLink" href="%BASE%/new"data-i18n="newGlobe" hidden></a>
       <select id="lang" aria-label="Language"></select>
     </nav>
   </header>
 
   <div id="stack" class="stack">
+    <div id="homeStrip" class="home-strip" hidden>
+      <ul id="homeThumbs" class="home-thumbs"></ul>
+      <a id="homeAll" class="home-all" href="%BASE%/shelf" data-i18n="allGlobes"></a>
+    </div>
     <p id="hint" class="hint" data-i18n="hint"></p>
     <button id="motion" class="pill" hidden data-i18n="enableMotion"></button>
   </div>
@@ -112,11 +117,13 @@
     <p id="giftTitle" class="gift-title"></p>
     <p id="giftHint" class="gift-hint" data-i18n="wipeHint"></p>
     <button id="save" class="primary" hidden data-i18n="saveShelf"></button>
-    <a id="makeOwn" class="primary" href="%BASE%/" hidden data-i18n="makeOwn"></a>
+    <a id="makeOwn" class="primary" href="%BASE%/new"hidden data-i18n="makeOwn"></a>
     <button id="a2hs" class="linklike" type="button" hidden data-i18n="addHome"></button>
     <p id="a2hsHelp" class="gift-hint" hidden data-i18n="addHomeIos"></p>
     <p id="giftStatus" class="gift-hint" role="status"></p>
   </section>
+
+  <a id="homeCta" class="primary home-cta" href="%BASE%/new" hidden data-i18n="startOwn"></a>
 
   <section id="shelf" class="shelf" hidden></section>
 

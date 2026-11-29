@@ -4,13 +4,13 @@ import { cutOut } from "./segment.js";
 import { LANGS, getLang, pickLang, setLang, t } from "./i18n.js";
 import { initFrost } from "./frost.js";
 import { canRecord, deliver, downloadFile, pickMimeType, recordGlobe, shareFile, snapshot } from "./capture.js";
-import { hasSaved, renderShelf, saveToOutbox, saveToShelf } from "./shelf.js";
+import { hasSaved, renderHomeStrip, renderShelf, saveToOutbox, saveToShelf } from "./shelf.js";
 
 const meta = (n) => document.querySelector(`meta[name="${n}"]`).content;
 const BASE = meta("sg-base");
 const VIEW_ID = meta("sg-view");
+const PAGE = meta("sg-page");  // home, new, shelf or view: decided by the server
 const $ = (id) => document.getElementById(id);
-const IS_SHELF = !VIEW_ID && /\/shelf\/?$/.test(location.pathname);
 let rerender = () => {};  // re-draws text that is built in code when the language changes
 
 function webglOk() {
@@ -33,7 +33,7 @@ setLang(lang);
 langSel.addEventListener("change", () => { setLang(langSel.value); rerender(); });
 
 // ---- shelf mode (no globe, so no WebGL needed) ---------------------------
-if (IS_SHELF) {
+if (PAGE === "shelf") {
   document.body.classList.add("shelf-page");
   $("panel").hidden = true;
   $("shelfLink").hidden = true;
@@ -49,8 +49,17 @@ if (IS_SHELF) {
 
 const status = (key) => { $("status").textContent = key ? t(key) : ""; };
 
+// ---- home page: shelf strip and the call to action (set up before WebGL, they need none) ----
+if (PAGE === "home") {
+  $("panel").hidden = true;
+  $("homeCta").hidden = false;
+  rerender = () => renderHomeStrip($("homeStrip"), { t, base: BASE, lang: getLang() });
+  rerender();
+}
+
 if (!webglOk()) {
-  $("status").textContent = t("errWebgl");
+  if (PAGE === "home") $("hint").textContent = t("errWebgl");  // #status is inside the hidden panel
+  else $("status").textContent = t("errWebgl");
   throw new Error("no webgl");
 }
 
@@ -61,6 +70,7 @@ globe.insets = () => {
   const panel = $("panel");
   const stackBottom = $("stack").getBoundingClientRect().bottom;
   const gift = $("gift");
+  if (PAGE === "home") return { top: stackBottom, bottom: $("homeCta").getBoundingClientRect().top };
   if (!gift.hidden) return { top: stackBottom, bottom: gift.getBoundingClientRect().top };
   const rect = panel.getBoundingClientRect();
   const panelShown = getComputedStyle(panel).display !== "none";
@@ -73,6 +83,7 @@ if (typeof ResizeObserver !== "undefined") {
   ro.observe($("stack"));
   ro.observe($("panel"));
   ro.observe($("gift"));
+  ro.observe($("homeCta"));
 }
 
 // ---- shake sensors -------------------------------------------------------
@@ -560,7 +571,16 @@ function initEditor() {
   });
 }
 
-if (VIEW_ID) initView(); else initEditor();
+function initHome() {
+  globe.setBase("gold");
+  globe.setSnow({ amount: 800, size: 1, color: "#ffffff" });  // the server's default snow
+  globe.setAuto(true);
+  globe.resize();
+}
+
+if (PAGE === "home") initHome();
+else if (VIEW_ID) initView();
+else initEditor();
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register(`${BASE}/sw.js`, { scope: `${BASE}/` }).catch(() => {});

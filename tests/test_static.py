@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v18"', sw)  # bumped for the per-globe icons and generic PNG icons
+        self.assertIn('"snowglobe-v19"', sw)  # bumped for the new home page
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -240,6 +240,52 @@ class TestGiftExperience(test_server.Base):
             self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
         self.assertIn("getLang", txt)
 
+    def test_home_page_links(self):
+        html = read("index.html")
+        self.assertRegex(html, r'<h1><a href="%BASE%/" data-i18n="title">')
+        for i in ("makeOwn", "homeLink", "homeCta"):
+            self.assertRegex(html, rf'<a id="{i}"[^>]*href="%BASE%/new"', i)
+        self.assertRegex(html, r'id="homeAll"[^>]*href="%BASE%/shelf"')
+        self.assertRegex(html, r'<div id="homeStrip"[^>]*hidden')
+        self.assertRegex(html, r'<a id="homeCta"[^>]*hidden')
+        self.assertIn('name="sg-page" content="%PAGE%"', html)
+
+    def test_home_page_globe(self):
+        app = read("app.js")
+        home = app[app.index("function initHome"):app.index('if (PAGE === "home") initHome();')]
+        self.assertIn('setBase("gold")', home)
+        self.assertIn("setAuto(true)", home)
+        self.assertNotIn("setTexture", home)
+        self.assertEqual(app.count("initEditor()"), 2)  # definition and the single call, for /new only
+        self.assertIn("else initEditor();", app)
+        self.assertIn("renderHomeStrip", app)
+
+    def test_home_strip_source(self):
+        s = read("shelf.js")
+        strip = s[s.index("export function renderHomeStrip"):s.index("async function copyText")]
+        self.assertIn("root.hidden = !list.length", strip)
+        self.assertIn("thumb(base, e.id)", strip)
+        self.assertIn("loadShelf()", strip)
+        self.assertIn("loadOutbox()", strip)
+        self.assertIn("seen", strip)
+        self.assertIn("list.sort", strip)
+        self.assertNotIn("innerHTML", strip)
+
+    def test_shelf_label_color_is_dark(self):
+        css = read("style.css")
+        m = re.search(r"^\.grid a \{[^}]*\}", css, re.M)
+        self.assertIsNotNone(m)
+        self.assertNotIn("#eef3ff", m.group(0))
+        self.assertIn("color: #1b2438", m.group(0))
+
+    def test_home_i18n_keys(self):
+        txt = read("i18n.js")
+        el = txt[txt.index("  el: {"):txt.index("  en: {")]
+        en = txt[txt.index("  en: {"):]
+        for k in ("allGlobes", "startOwn"):
+            self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+            self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+
     def test_photo_endpoint_supports_thumbnails(self):
         r, _ = self.req("GET", "/shelf")
         self.assertEqual(r.status, 200)
@@ -291,8 +337,11 @@ class TestGiftExperience(test_server.Base):
     def test_premium_not_hardcoded_in_client(self):
         a = read("app.js")
         self.assertIn("/api/options", a)
-        for word in ('"gold"', '"ice"', "'gold'", "'ice'"):
+        for word in ('"ice"', "'gold'", "'ice'"):
             self.assertNotIn(word, a)
+        # The only gold is the decorative base of the empty home globe (not a premium decision).
+        self.assertEqual(a.count('"gold"'), 1)
+        self.assertIn('globe.setBase("gold")', a)
         self.assertNotIn("premium:", a)  # the client never sends a premium flag
         self.assertNotIn("innerHTML", a)
 
@@ -549,7 +598,7 @@ class TestEditorSteps(unittest.TestCase):
         editor = self.app[self.app.index("function initEditor"):]
         self.assertIn("initCaptureMenu();", editor)
         self.assertEqual(self.app.count("initCaptureMenu();"), 1)
-        self.assertIn("if (VIEW_ID) initView(); else initEditor();", self.app)
+        self.assertIn("else if (VIEW_ID) initView();\nelse initEditor();", self.app)  # home has its own branch
         menu = self.func_body(self.app, "function initCaptureMenu")
         for frag in ('"Escape"', 'role", "menu"', 'role", "menuitem"', "aria-expanded", 'append($("capture"))'):
             self.assertIn(frag, menu)

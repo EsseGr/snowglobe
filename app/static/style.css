@@ -8,6 +8,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #dad6d0; col
   align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; pointer-events: none; }
 .bar > * { pointer-events: auto; }
 .bar h1 { margin: 0; font-size: 1.1rem; font-weight: 600; flex: none; white-space: nowrap; }
+.bar h1 a { color: inherit; text-decoration: none; }
 
 select, input, button { font: inherit; color: #eef3ff; }
 select, input[type=text], #link { background: #1a2a52; border: 1px solid #34487e; border-radius: 8px; padding: 6px 8px; }
@@ -104,7 +105,7 @@ body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display
 .grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .grid li { min-width: 0; }
-.grid a { display: flex; flex-direction: column; gap: 6px; color: #eef3ff; text-decoration: none; }
+.grid a { display: flex; flex-direction: column; gap: 6px; color: #1b2438; text-decoration: none; }
 .thumb { display: block; width: 100%; aspect-ratio: 1; height: auto; object-fit: cover; border-radius: 12px; background: #1b2a52; }
 .thumb-label { display: flex; flex-direction: column; font-size: .8rem; line-height: 1.25; min-width: 0; }
 .thumb-name { font-weight: 600; overflow-wrap: anywhere; }
@@ -119,6 +120,14 @@ body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display
 .outbox-actions button { flex: 1 1 auto; min-width: 0; }
 #makeOwn { display: inline-block; text-decoration: none; text-align: center; color: #fff; padding: 10px 16px;
   border-radius: 10px; background: #3d6bff; font-weight: 600; }
+.home-strip { align-self: stretch; display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+.home-thumbs { list-style: none; margin: 0; padding: 0; display: flex; gap: 10px; flex: 1 1 auto; min-width: 0;
+  overflow-x: auto; }
+.home-thumbs li { flex: none; width: 64px; }
+.home-all { flex: none; color: #1b2438; font-weight: 600; text-decoration: underline; }
+.home-cta { position: fixed; z-index: 10; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  bottom: calc(24px + env(safe-area-inset-bottom)); display: inline-block; text-decoration: none; text-align: center;
+  color: #fff; padding: 12px 20px; border-radius: 10px; background: #3d6bff; font-weight: 600; }
 .shelf-empty { text-align: center; opacity: .8; margin-top: 30vh; }
 
 @media (prefers-reduced-motion: reduce) {
