@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v14"', sw)  # bumped for the video/photo capture buttons
+        self.assertIn('"snowglobe-v15"', sw)  # bumped for the new step order and finish screen
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -283,7 +283,7 @@ class TestGiftExperience(test_server.Base):
         self.assertIn("Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP", g)  # a drag is not a pick
         a = read("app.js")
         self.assertIn("globe.setEngraving(", a)
-        self.assertIn("globe.onPick = (part) => showStep(", a)  # a tap on a part jumps to its step
+        self.assertIn("globe.onPick = (part) => {", a)  # a tap on a piece jumps to its step
         self.assertIn("c.engraving = engraving", a)
         self.assertIn("slice(0, ENGRAVING_MAX)", a)  # counts code points like the server
         self.assertIn("ENGRAVING_MAX = 30", a)
@@ -352,14 +352,16 @@ class TestEditorSteps(unittest.TestCase):
 
     def test_html_has_four_steps(self):
         steps = re.findall(r'<section class="step" data-step="(\d)"([^>]*)>(.*?)</section>', self.html, re.S)
-        self.assertEqual([s[0] for s in steps], ["1", "2", "3", "4"])
+        self.assertEqual([s[0] for s in steps], ["1", "2", "3", "4", "5"])
         body = {n: b for n, _, b in steps}
         self.assertIn('id="photo"', body["1"]); self.assertIn('id="from"', body["1"])
         for v in ("plaque", "sphere", "cutout"):
             self.assertIn(f'data-value="{v}"', body["2"])
-        self.assertIn('id="engraving"', body["3"]); self.assertIn('data-kind="base"', body["3"])
         for i in ("amount", "size", "color"):
-            self.assertIn(f'id="{i}"', body["4"])
+            self.assertIn(f'id="{i}"', body["3"])
+        self.assertIn('id="engraving"', body["4"]); self.assertIn('data-kind="base"', body["4"])
+        for i in ("share", "shareMore", "captureSlot", "result"):
+            self.assertIn(f'id="{i}"', body["5"])
         for needle in ('id="stepInd"', 'id="back"', 'id="next"'):
             self.assertIn(needle, self.html)
         for old in ('class="part"', 'id="done"', "aria-pressed"):
@@ -383,16 +385,21 @@ class TestEditorSteps(unittest.TestCase):
     def test_step_i18n_keys(self):
         el = self.i18n[self.i18n.index("  el: {"):self.i18n.index("  en: {")]
         en = self.i18n[self.i18n.index("  en: {"):]
-        for k in ("stepPhoto", "stepFigure", "stepRingBase", "stepSnow", "back", "next", "engravingDefault"):
+        for k in ("stepPhoto", "stepFigure", "stepRingBase", "stepSnow", "stepDone", "recImage", "shareMore",
+                  "searching", "back", "next", "engravingDefault"):
             self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
             self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
         for old in ("parts", "partGlass", "partFigure", "partRing", "partBase", "ready"):
             self.assertNotRegex(self.i18n, re.compile(rf"^\s{{4}}{old}:", re.M), old)
 
     def test_steps_focus_the_open_view(self):
-        self.assertRegex(self.app, r'STEP_PART = \{ 1: "figure", 2: "figure", 3: "ring", 4: "glass" \}')
+        self.assertRegex(self.app, r'STEP_PART = \{ 1: "figure", 2: "figure", 3: "glass", 4: "ring", 5: undefined \}')
+        self.assertRegex(self.app, r'STEP_KEY = \{ 1: "stepPhoto", 2: "stepFigure", 3: "stepSnow", 4: "stepRingBase", 5: "stepDone" \}')
+        self.assertIn("const STEPS = 5;", self.app)
         body = self.func_body(self.app, "function showStep")
-        self.assertIn("globe.setOpen(true)", body)
+        self.assertIn("globe.setOpen(step === 4)", body)
+        self.assertIn("globe.setAuto(step <= 3)", body)
+        self.assertIn('$("next").hidden = step === STEPS', body)
         self.assertIn("globe.focus(STEP_PART[step])", body)
         self.assertIn("${step}/${STEPS}", self.func_body(self.app, "function drawStep"))
         self.assertIn("focus(part)", self.g)
@@ -402,19 +409,93 @@ class TestEditorSteps(unittest.TestCase):
 
     def test_share_button_rules(self):
         m = re.search(r'<button id="share"[^>]*>', self.html).group(0)
-        self.assertIn("hidden", m); self.assertIn("disabled", m)
+        self.assertNotIn("hidden", m); self.assertIn("disabled", m)
         self.assertEqual(self.app.count('$("share").disabled'), 1)  # one writer: updateShare
         upd = self.func_body(self.app, "function updateShare")
         for word in ("!photoBlob", "segmenting", "uploading"):
             self.assertIn(word, upd)
         show = self.func_body(self.app, "function showStep")
         self.assertNotIn("disabled", show)
-        self.assertIn("$(\"share\").hidden = step < CREATE_FROM_STEP", show)
-        self.assertIn("CREATE_FROM_STEP = 2", self.app)
-        self.assertLess(self.app.index("segmenting = true"), self.app.index("await cutOut(canvas, BASE)"))
-        self.assertIn("if (mine === job) { segmenting = false; updateShare(); }", self.app)
+        self.assertNotIn('$("share").hidden', self.app)
+        self.assertNotIn("CREATE_FROM_STEP", self.app)
+        self.assertLess(self.app.index("setSegmenting(true)"), self.app.index("await cutOut(canvas, BASE)"))
+        self.assertIn("if (mine === job) setSegmenting(false);", self.app)
         self.assertIn("uploading = true; updateShare();", self.app)
         self.assertIn("uploading = false; updateShare();", self.app)
+
+    # ---- new flow: step order, auto shake, spinner, finish screen ----------------------------------
+
+    def test_pick_works_with_closed_globe_and_only_ring_base_change_step(self):
+        up = self.g[self.g.index('addEventListener("pointerup"'):self.g.index('addEventListener("pointercancel"')]
+        self.assertNotIn("this.open", up)
+        self.assertIn("TAP_SLOP", up)
+        self.assertIn("down && this.onPick &&", up)
+        self.assertRegex(self.app, r"PART_STEP = \{ ring: 4, base: 4 \};")
+        pick = re.search(r"globe\.onPick = \(part\) => \{(.*?)\};", self.app, re.S).group(1)
+        self.assertIn("if (PART_STEP[part]) showStep(PART_STEP[part])", pick)
+        self.assertNotIn("figure", pick)
+        self.assertNotIn("glass", pick)
+
+    def test_auto_shake_yields_to_the_user(self):
+        g = self.g
+        for n in ("AUTO_EVERY_MS", "USER_IDLE_MS", "AUTO_ENERGY"):
+            self.assertGreater(self.const(n), 0, n)
+        method = lambda head: g[g.index(head):g.index("\n  }\n", g.index(head))]
+        shake = method("  shake(energy)")
+        self.assertIn("this.lastUser =", shake)
+        self.assertIn("this.pushSnow(", shake)
+        push = method("  pushSnow(energy)")
+        self.assertNotIn("lastUser", push)
+        frame = g[g.index("  frame(now)"):]
+        blk = frame[frame.index("if (this.auto"):frame.index("this.stepSnow(dt)")]
+        self.assertIn("now - this.lastUser > USER_IDLE_MS", blk)
+        self.assertIn("this.pushSnow(AUTO_ENERGY)", blk)
+        self.assertNotIn("shake(", blk)
+        ptr = g[g.index("  bindPointer("):g.index("  // Name of the part")]
+        move = ptr[ptr.index('"pointermove"'):]
+        self.assertLess(move.index("if (!down) return;"), move.index("this.lastUser ="))
+        self.assertLess(move.index("this.lastUser ="), move.index("speed > 12"))
+        self.assertIn("this.lastUser =", ptr[:ptr.index('"pointerup"')])  # pointerdown
+        self.assertIn("this.lastUser = -Infinity", g)
+        # written only in the constructor, shake, pointerdown and pointermove
+        self.assertEqual(len(re.findall(r"this\.lastUser =", g)), 4)
+        self.assertIn("  setAuto(on)", g)
+
+    def test_spinner_over_globe_while_segmenting(self):
+        m = re.search(r'<div id="globeSpinner"[^>]*>', self.html).group(0)
+        self.assertIn("hidden", m)
+        self.assertIn('role="status"', m)
+        # the declaration (`let segmenting = false`) and setSegmenting are the only places that assign it
+        self.assertEqual(len(re.findall(r"\bsegmenting = ", self.app)), 2)
+        self.assertIn("let segmenting = false", self.app)
+        body = self.func_body(self.app, "function setSegmenting")
+        self.assertIn("segmenting = on", body)
+        self.assertIn('$("globeSpinner").hidden = !on', body)
+        self.assertIn("updateShare()", body)
+        self.assertIn("globe.insets()", self.func_body(self.app, "function placeSpinner"))
+        self.assertRegex(self.css, r"\.globe-spinner \{[^}]*pointer-events: none")
+
+    def test_capture_ids_unique_and_finish_screen_content(self):
+        for i in ("recVideo", "recPhoto", "capturePending", "shareBtn", "saveBtn", "share", "result", "status"):
+            self.assertEqual(len(re.findall(rf'id="{i}"', self.html)), 1, i)
+        steps = re.findall(r'<section class="step" data-step="(\d)"[^>]*>(.*?)</section>', self.html, re.S)
+        for n, body in steps:
+            self.assertNotIn('id="status"', body)
+            for i in ("share", "shareMore", "result"):
+                self.assertEqual(f'id="{i}"' in body, n == "5", (n, i))
+        self.assertIn('aria-haspopup="menu"', self.html)
+        self.assertIn('aria-expanded="false"', self.html)
+
+    def test_capture_menu_only_in_editor(self):
+        editor = self.app[self.app.index("function initEditor"):]
+        self.assertIn("initCaptureMenu();", editor)
+        self.assertEqual(self.app.count("initCaptureMenu();"), 1)
+        self.assertIn("if (VIEW_ID) initView(); else initEditor();", self.app)
+        menu = self.func_body(self.app, "function initCaptureMenu")
+        for frag in ('"Escape"', 'role", "menu"', 'role", "menuitem"', "aria-expanded", 'append($("capture"))'):
+            self.assertIn(frag, menu)
+        self.assertRegex(self.css, r"body\.view \.capture \{[^}]*position: fixed")
+        self.assertNotRegex(self.css, r"(?<!view )(?<!panel )\.capture \{[^}]*position: fixed")
 
     def test_open_view_snow_fills_raised_glass(self):
         dy = dict(re.findall(r"(\w+): (-?[0-9.]+)", re.search(r"const OPEN_DY = \{(.*?)\}", self.g).group(1)))

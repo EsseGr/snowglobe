@@ -38,6 +38,9 @@ const FOCUS_MAX = 0.3;      // the camera follows a part by at most this much al
 const FOCUS_SPEED = 6;      // 1/s
 const OPEN_SPEED = 3.5;     // 1/s: a full open or close takes ~0.3 s
 const OPEN_DIST = 9.0;      // camera distance on wide screens in the open view (closed: 7.5)
+const AUTO_EVERY_MS = 5000;  // closed view: a gentle shake this often, so it keeps snowing
+const USER_IDLE_MS = 4000;   // the automatic shake waits this long after the last touch or shake by the person
+const AUTO_ENERGY = 0.45;
 const TAP_SLOP = 6;         // px: a pointer that moves less than this is a tap, not a drag
 
 // Engraved ring: a metal band that hugs the lower part of the glass, on top of the base.
@@ -341,6 +344,9 @@ export class Globe {
     this.focusY = 0;      // current camera pan along y (open view only)
     this.focusGoal = 0;
     this.onPick = null;
+    this.auto = false;          // automatic gentle shake (set by the page)
+    this.nextAuto = 0;
+    this.lastUser = -Infinity;  // last shake or drag by the person
 
     this.shadowTex = shadowTexture();
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.6),
@@ -592,7 +598,19 @@ export class Globe {
     return fig;
   }
 
+  // A shake by the person (phone motion, drag): the automatic shake backs off for a while.
   shake(energy) {
+    this.lastUser = performance.now();
+    this.pushSnow(energy);
+  }
+
+  // Automatic shake on/off; the first one comes shortly after switching on.
+  setAuto(on) {
+    this.auto = !!on;
+    this.nextAuto = performance.now() + 600;
+  }
+
+  pushSnow(energy) {
     energy = Math.min(energy, 3);
     const n = this.points.geometry.drawRange.count;
     for (let i = 0; i < n; i++) {
@@ -606,12 +624,12 @@ export class Globe {
   bindPointer(canvas) {
     let down = false, lx = 0, ly = 0, sx = 0, sy = 0;
     canvas.addEventListener("pointerdown", (e) => {
-      down = true; lx = sx = e.clientX; ly = sy = e.clientY; canvas.setPointerCapture(e.pointerId);
+      down = true; this.lastUser = performance.now(); lx = sx = e.clientX; ly = sy = e.clientY; canvas.setPointerCapture(e.pointerId);
     });
     const end = () => { down = false; };
     canvas.addEventListener("pointerup", (e) => {
       // A tap (hardly any movement), not the end of a drag or a shake.
-      if (down && this.open && this.onPick && Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP) {
+      if (down && this.onPick && Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP) {
         const part = this.pick(e.clientX, e.clientY);
         if (part) this.onPick(part);
       }
@@ -620,6 +638,7 @@ export class Globe {
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointermove", (e) => {
       if (!down) return;
+      this.lastUser = performance.now();
       const dx = e.clientX - lx, dy = e.clientY - ly;
       lx = e.clientX; ly = e.clientY;
       this.spin += dx * 0.01;
@@ -765,6 +784,10 @@ export class Globe {
     this.group.rotation.y += this.spin;
     this.spin *= 0.92;
     if (this.photoMesh && this.shape === "sphere") this.photoMesh.rotation.y += dt * 0.4;
+    if (this.auto && now >= this.nextAuto && now - this.lastUser > USER_IDLE_MS) {
+      this.pushSnow(AUTO_ENERGY);
+      this.nextAuto = now + AUTO_EVERY_MS;
+    }
     this.stepSnow(dt);
     this.renderer.render(this.scene, this.camera);
   }

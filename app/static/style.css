@@ -46,8 +46,9 @@ input[type=color] { width: 100%; height: 36px; padding: 2px; background: #1a2a52
 
 body.view .panel { display: none; }
 
-.capture { position: fixed; z-index: 10; right: calc(6px + env(safe-area-inset-right)); top: calc(96px + env(safe-area-inset-top));
-  display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+.capture { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+body.view .capture { position: fixed; z-index: 10; right: calc(6px + env(safe-area-inset-right)); top: calc(96px + env(safe-area-inset-top)); }
+.capture-menu { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .capture button { min-height:44px; min-width:44px; padding: 4px 10px; font-size: .8rem; border-radius: 999px;
   color: #1b2438; background: rgba(255, 255, 255, .45); border: 1px solid rgba(27, 36, 56, .25); }
 .capture button:disabled { opacity: .6; }
@@ -57,6 +58,24 @@ body.view .panel { display: none; }
 .capture #shareBtn, .capture #saveBtn { min-height:44px; min-width:44px; white-space: nowrap; }
 .capture #saveBtn { background: transparent; border-color: rgba(27, 36, 56, .15); }
 body.shelf-page .capture { display: none; }
+
+/* Editor, step 5: the capture choices sit inside the panel (dark theme). */
+.panel .capture { align-items: stretch; }
+.panel .capture-menu { align-items: stretch; }
+.panel .capture button { color: #eef3ff; background: #26396b; border: 1px solid #34487e; border-radius: 10px; font-size: 1rem; }
+.panel .capture #saveBtn { background: transparent; border-color: #34487e; }
+.panel .capture-pending { justify-content: stretch; max-width: none; }
+.panel .capture-pending button { flex: 1 1 0; }
+.split { display: flex; gap: 2px; }
+.split #share { flex: 1 1 auto; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#shareMore { flex: none; min-width: 44px; min-height: 44px; padding: 10px 12px;
+  border-top-left-radius: 0; border-bottom-left-radius: 0; }
+#shareMore[aria-expanded=true] { background: #2a52d6; }
+
+.globe-spinner { position: fixed; z-index: 9; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
+  border: 4px solid rgba(27, 36, 56, .2); border-top-color: #3d6bff; pointer-events: none;
+  animation: globe-spin 0.9s linear infinite; }
+@keyframes globe-spin { to { transform: rotate(360deg); } }
 
 .links { display: flex; flex: 1 1 auto; min-width: 0; justify-content: flex-end; flex-wrap: nowrap;
   align-items: center; gap: 12px; }
@@ -98,6 +117,7 @@ body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display
 
 @media (prefers-reduced-motion: reduce) {
   #frost { transition: none; }
+  .globe-spinner { animation-duration: 3s; }
 }
 
 @media (max-width: 360px) {
@@ -107,7 +127,7 @@ body.shelf-page #stage, body.shelf-page .stack, body.shelf-page .panel { display
 }
 
 @media (min-width: 800px) {
-  .capture { right: auto; left: 16px; }
+  body.view .capture { right: auto; left: 16px; }
   .panel { left: auto; top: 56px; right: 16px; bottom: auto; width: 320px; max-height: calc(100vh - 80px);
     border: 1px solid #34487e; border-radius: 14px; }
 }

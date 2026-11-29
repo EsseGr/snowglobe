@@ -69,7 +69,7 @@ globe.insets = () => {
   return { top: stackBottom, bottom: bottomSheet ? rect.top : window.innerHeight };
 };
 if (typeof ResizeObserver !== "undefined") {
-  const ro = new ResizeObserver(() => globe.resize());
+  const ro = new ResizeObserver(() => { globe.resize(); if (!$("globeSpinner").hidden) placeSpinner(); });
   ro.observe($("stack"));
   ro.observe($("panel"));
   ro.observe($("gift"));
@@ -311,11 +311,10 @@ async function showPremiumBadges() {
 }
 
 // ---- steps ---------------------------------------------------------------
-const STEPS = 4;
-const STEP_KEY = { 1: "stepPhoto", 2: "stepFigure", 3: "stepRingBase", 4: "stepSnow" };
-const STEP_PART = { 1: "figure", 2: "figure", 3: "ring", 4: "glass" };  // what the open view focuses on
-const PART_STEP = { figure: 2, ring: 3, base: 3, glass: 4 };            // a tap on a part jumps to its step
-const CREATE_FROM_STEP = 2;
+const STEPS = 5;
+const STEP_KEY = { 1: "stepPhoto", 2: "stepFigure", 3: "stepSnow", 4: "stepRingBase", 5: "stepDone" };
+const STEP_PART = { 1: "figure", 2: "figure", 3: "glass", 4: "ring", 5: undefined };  // what the open view focuses on
+const PART_STEP = { ring: 4, base: 4 };  // a tap on a piece jumps to its step; figure and glass do nothing
 let step = 1;
 let segmenting = false, uploading = false;  // the only things (besides the photo) that keep "share" off
 let engravingTouched = false;               // the person changed or cleared the engraving themselves
@@ -330,14 +329,51 @@ function showStep(n) {
   $("back").hidden = step === 1;
   $("back").classList.toggle("subtle", step === STEPS);
   $("next").hidden = step === STEPS;
-  $("share").hidden = step < CREATE_FROM_STEP;
-  globe.setOpen(true);
+  globe.setOpen(step === 4);   // only the ring/base step takes the globe apart
+  globe.setAuto(step <= 3);    // steps 1-3: closed globe that snows by itself
+  if (step !== 5) closeCaptureMenu();
   globe.focus(STEP_PART[step]);
   drawStep();
 }
 
 function updateShare() {
   $("share").disabled = !photoBlob || segmenting || uploading;
+}
+
+// Spinner over the globe while the people are being searched for.
+function placeSpinner() {
+  const { top, bottom } = globe.insets();
+  const sp = $("globeSpinner");
+  sp.style.left = `${window.innerWidth / 2}px`;
+  sp.style.top = `${top + (bottom - top) / 2}px`;
+}
+function setSegmenting(on) {
+  segmenting = on;
+  $("globeSpinner").hidden = !on;
+  if (on) placeSpinner();
+  updateShare();
+}
+
+// Step 5: the video / image choices open from the arrow next to "Create link".
+let closeCaptureMenu = () => {};
+function initCaptureMenu() {
+  const menu = $("captureMenu"), more = $("shareMore");
+  $("captureSlot").append($("capture"));
+  $("recPhoto").dataset.i18n = "recImage";
+  setLang(getLang());
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  for (const b of menu.querySelectorAll("button")) b.setAttribute("role", "menuitem");
+  const setOpen = (on) => { menu.hidden = !on; more.setAttribute("aria-expanded", String(on)); };
+  closeCaptureMenu = () => setOpen(false);
+  more.addEventListener("click", () => setOpen(menu.hidden));
+  menu.addEventListener("click", (e) => { if (e.target.closest("button")) setOpen(false); });
+  document.addEventListener("click", (e) => {
+    if (!menu.hidden && !menu.contains(e.target) && !more.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) { setOpen(false); more.focus(); }
+  });
 }
 
 async function resizePhoto(file) {
@@ -376,7 +412,8 @@ function initEditor() {
   }
   $("back").addEventListener("click", () => showStep(step - 1));
   $("next").addEventListener("click", () => showStep(step + 1));
-  globe.onPick = (part) => showStep(PART_STEP[part] || step);
+  globe.onPick = (part) => { if (PART_STEP[part]) showStep(PART_STEP[part]); };
+  initCaptureMenu();
   showStep(1);
   showPremiumBadges();
   $("photo").addEventListener("change", async (e) => {
@@ -391,7 +428,7 @@ function initEditor() {
       setCutoutAvailable(false);
       if (choice.shape === "cutout") select("shape", "plaque");
       showPhoto();
-      segmenting = true; updateShare();  // until we know whether this becomes a cut-out
+      setSegmenting(true);  // until we know whether this becomes a cut-out
       status("segmenting");
       await new Promise((r) => setTimeout(r, 50));  // let the message paint before the heavy work
       let cut = null;
@@ -413,7 +450,7 @@ function initEditor() {
     } catch { if (mine === job) status("errGeneric"); }
     finally {
       // Only the latest photo clears the flag; an older job leaves it to the newer one.
-      if (mine === job) { segmenting = false; updateShare(); }
+      if (mine === job) setSegmenting(false);
     }
   });
   $("share").addEventListener("click", async () => {

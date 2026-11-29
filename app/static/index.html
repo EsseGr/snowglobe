@@ -31,13 +31,17 @@
   </div>
 
   <div id="capture" class="capture">
-    <button type="button" id="recVideo" data-i18n="recVideo"></button>
-    <button type="button" id="recPhoto" data-i18n="recPhoto"></button>
+    <div id="captureMenu" class="capture-menu">
+      <button type="button" id="recVideo" data-i18n="recVideo"></button>
+      <button type="button" id="recPhoto" data-i18n="recPhoto"></button>
+    </div>
     <div id="capturePending" class="capture-pending" hidden>
       <button type="button" id="shareBtn" data-i18n="shareFile"></button>
       <button type="button" id="saveBtn" data-i18n="saveFile"></button>
     </div>
   </div>
+
+  <div id="globeSpinner" class="globe-spinner" role="status" hidden data-i18n-aria-label="searching"></div>
 
   <section id="panel" class="panel">
     <p id="stepInd" class="step-ind" aria-live="polite"></p>
@@ -61,17 +65,6 @@
     </section>
 
     <section class="step" data-step="3" hidden>
-      <label class="engraving"><span id="engravingLabel"><span data-i18n="engraving"></span></span>
-        <input id="engraving" type="text" maxlength="30" autocomplete="off" data-i18n-placeholder="engravingPlaceholder">
-      </label>
-      <div class="chips" role="radiogroup">
-        <button type="button" class="chip" role="radio" data-kind="base" data-value="wood"><span data-i18n="baseWood"></span></button>
-        <button type="button" class="chip" role="radio" data-kind="base" data-value="gold" aria-checked="true"><span data-i18n="baseGold"></span></button>
-        <button type="button" class="chip" role="radio" data-kind="base" data-value="ice"><span data-i18n="baseIce"></span></button>
-      </div>
-    </section>
-
-    <section class="step" data-step="4" hidden>
       <label><span data-i18n="snowAmount"></span>
         <input id="amount" type="range" min="50" max="3000" step="50" value="800">
       </label>
@@ -83,16 +76,34 @@
       </label>
     </section>
 
+    <section class="step" data-step="4" hidden>
+      <label class="engraving"><span id="engravingLabel"><span data-i18n="engraving"></span></span>
+        <input id="engraving" type="text" maxlength="30" autocomplete="off" data-i18n-placeholder="engravingPlaceholder">
+      </label>
+      <div class="chips" role="radiogroup">
+        <button type="button" class="chip" role="radio" data-kind="base" data-value="wood"><span data-i18n="baseWood"></span></button>
+        <button type="button" class="chip" role="radio" data-kind="base" data-value="gold" aria-checked="true"><span data-i18n="baseGold"></span></button>
+        <button type="button" class="chip" role="radio" data-kind="base" data-value="ice"><span data-i18n="baseIce"></span></button>
+      </div>
+    </section>
+
+    <section class="step" data-step="5" hidden>
+      <div class="split">
+        <button id="share" class="primary" disabled data-i18n="share"></button>
+        <button type="button" id="shareMore" class="primary" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="shareMore">▾</button>
+      </div>
+      <div id="captureSlot"></div>
+      <div id="result" class="result" hidden>
+        <input id="link" readonly>
+        <button id="copy" data-i18n="copy"></button>
+      </div>
+    </section>
+
     <div class="nav">
       <button type="button" id="back" hidden data-i18n="back"></button>
       <button type="button" id="next" data-i18n="next"></button>
     </div>
 
-    <button id="share" class="primary" hidden disabled data-i18n="share"></button>
-    <div id="result" class="result" hidden>
-      <input id="link" readonly>
-      <button id="copy" data-i18n="copy"></button>
-    </div>
     <p id="status" class="status" role="status"></p>
   </section>
 
