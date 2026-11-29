@@ -1,3 +1,4 @@
+import math
 import re
 import unittest
 from pathlib import Path
@@ -76,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v10"', sw)  # bumped for the piece picker, ring and premium badges
+        self.assertIn('"snowglobe-v11"', sw)  # bumped for the piece picker, ring and premium badges
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -261,9 +262,8 @@ class TestGiftExperience(test_server.Base):
         self.assertNotRegex(html, r'<select id="shape"')
         self.assertNotRegex(html, r'<select id="base"')
         self.assertEqual(re.findall(r"<select\b[^>]*>", html), ['<select id="lang" aria-label="Language">'])
-        for part in ("glass", "figure", "ring", "base"):
-            self.assertRegex(html, rf'<button[^>]*class="part"[^>]*data-part="{part}"')
-        self.assertRegex(html, r'<button[^>]*id="done"[^>]*data-i18n="ready"')
+        self.assertNotIn('class="part"', html)  # the part buttons were replaced by the steps
+        self.assertNotIn('id="done"', html)
         m = re.search(r'<input id="engraving"[^>]*>', html)
         self.assertIsNotNone(m)
         self.assertIn('maxlength="30"', m.group(0))
@@ -283,7 +283,7 @@ class TestGiftExperience(test_server.Base):
         self.assertIn("Math.hypot(e.clientX - sx, e.clientY - sy) < TAP_SLOP", g)  # a drag is not a pick
         a = read("app.js")
         self.assertIn("globe.setEngraving(", a)
-        self.assertIn("globe.onPick = showPart", a)
+        self.assertIn("globe.onPick = (part) => showStep(", a)  # a tap on a part jumps to its step
         self.assertIn("c.engraving = engraving", a)
         self.assertIn("slice(0, ENGRAVING_MAX)", a)  # counts code points like the server
         self.assertIn("ENGRAVING_MAX = 30", a)
@@ -300,11 +300,10 @@ class TestGiftExperience(test_server.Base):
         txt = read("i18n.js")
         el = txt[txt.index("  el: {"):txt.index("  en: {")]
         en = txt[txt.index("  en: {"):]
-        for k in ("ready", "parts", "partGlass", "partFigure", "partRing", "partBase", "premium", "engraving",
-                  "engravingPlaceholder"):
+        for k in ("premium", "engraving", "engravingPlaceholder"):
             self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
             self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
-        for text in ('shapePlaque: "Πινακίδα"', 'baseWood: "Ξύλο"', 'baseIce: "Πάγος"', 'ready: "Έτοιμο"',
+        for text in ('shapePlaque: "Πινακίδα"', 'baseWood: "Ξύλο"', 'baseIce: "Πάγος"',
                      'shapePlaque: "Sign"', 'baseWood: "Wood"', 'baseIce: "Ice"', 'premium: "Premium"'):
             self.assertIn(text, txt)
 
@@ -320,6 +319,145 @@ class TestGiftExperience(test_server.Base):
             txt = read(f).lower()
             for word in ("cdn", "unpkg", "jsdelivr", "http://", "https://"):
                 self.assertNotIn(word, txt, f)
+
+
+class TestEditorSteps(unittest.TestCase):
+    """Source-level and numeric checks (no JS runtime here): steps, defaults, open-view geometry, glass, top bar."""
+
+    def setUp(self):
+        self.html, self.app, self.g = read("index.html"), read("app.js"), read("globe.js")
+        self.css = re.sub(r"\s+", " ", read("style.css"))
+        self.i18n = read("i18n.js")
+
+    def const(self, name):
+        return float(re.search(rf"const {name}\s*=\s*(-?[0-9.]+)", self.g).group(1))
+
+    def func_body(self, src, head):
+        i = src.index(head)
+        return src[i:src.index("\n}\n", i)]
+
+    def test_html_has_four_steps(self):
+        steps = re.findall(r'<section class="step" data-step="(\d)"([^>]*)>(.*?)</section>', self.html, re.S)
+        self.assertEqual([s[0] for s in steps], ["1", "2", "3", "4"])
+        body = {n: b for n, _, b in steps}
+        self.assertIn('id="photo"', body["1"]); self.assertIn('id="from"', body["1"])
+        for v in ("plaque", "sphere", "cutout"):
+            self.assertIn(f'data-value="{v}"', body["2"])
+        self.assertIn('id="engraving"', body["3"]); self.assertIn('data-kind="base"', body["3"])
+        for i in ("amount", "size", "color"):
+            self.assertIn(f'id="{i}"', body["4"])
+        for needle in ('id="stepInd"', 'id="back"', 'id="next"'):
+            self.assertIn(needle, self.html)
+        for old in ('class="part"', 'id="done"', "aria-pressed"):
+            self.assertNotIn(old, self.html)
+
+    def test_gold_is_default_and_read_from_page(self):
+        checked = re.findall(r'<button[^>]*aria-checked="true"[^>]*>', self.html)
+        self.assertEqual(len(checked), 1)
+        self.assertIn('data-kind="base" data-value="gold"', checked[0])
+        self.assertIn("""document.querySelector('.chip[data-kind="base"][aria-checked="true"]')""", self.app)
+        self.assertNotRegex(self.app, r"base:\s*[\"']\w+[\"']")
+
+    def test_engraving_default_and_touched_flag(self):
+        for block, text in ((self.i18n[self.i18n.index("  el: {"):self.i18n.index("  en: {")], "Καλά Χριστούγεννα"),
+                            (self.i18n[self.i18n.index("  en: {"):], "Merry Christmas")):
+            self.assertIn(f'engravingDefault: "{text}"', block)
+        self.assertIn('$("engraving").value = t("engravingDefault")', self.app)
+        self.assertIn("engravingTouched = true", self.app)
+        self.assertIn("if (!engravingTouched)", self.app)
+
+    def test_step_i18n_keys(self):
+        el = self.i18n[self.i18n.index("  el: {"):self.i18n.index("  en: {")]
+        en = self.i18n[self.i18n.index("  en: {"):]
+        for k in ("stepPhoto", "stepFigure", "stepRingBase", "stepSnow", "back", "next", "engravingDefault"):
+            self.assertRegex(el, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+            self.assertRegex(en, re.compile(rf"^\s{{4}}{k}:", re.M), k)
+        for old in ("parts", "partGlass", "partFigure", "partRing", "partBase", "ready"):
+            self.assertNotRegex(self.i18n, re.compile(rf"^\s{{4}}{old}:", re.M), old)
+
+    def test_steps_focus_the_open_view(self):
+        self.assertRegex(self.app, r'STEP_PART = \{ 1: "figure", 2: "figure", 3: "ring", 4: "glass" \}')
+        body = self.func_body(self.app, "function showStep")
+        self.assertIn("globe.setOpen(true)", body)
+        self.assertIn("globe.focus(STEP_PART[step])", body)
+        self.assertIn("${step}/${STEPS}", self.func_body(self.app, "function drawStep"))
+        self.assertIn("focus(part)", self.g)
+        self.assertGreater(self.const("FOCUS_MAX"), 0)
+        self.assertLessEqual(self.const("FOCUS_MAX"), 0.4)
+        self.assertRegex(self.g, r"OPEN_DY\.glass \+ R \+ FOCUS_MAX")  # narrow-screen fit leaves room to pan
+
+    def test_share_button_rules(self):
+        m = re.search(r'<button id="share"[^>]*>', self.html).group(0)
+        self.assertIn("hidden", m); self.assertIn("disabled", m)
+        self.assertEqual(self.app.count('$("share").disabled'), 1)  # one writer: updateShare
+        upd = self.func_body(self.app, "function updateShare")
+        for word in ("!photoBlob", "segmenting", "uploading"):
+            self.assertIn(word, upd)
+        show = self.func_body(self.app, "function showStep")
+        self.assertNotIn("disabled", show)
+        self.assertIn("$(\"share\").hidden = step < CREATE_FROM_STEP", show)
+        self.assertIn("CREATE_FROM_STEP = 2", self.app)
+        self.assertLess(self.app.index("segmenting = true"), self.app.index("await cutOut(canvas, BASE)"))
+        self.assertIn("if (mine === job) { segmenting = false; updateShare(); }", self.app)
+        self.assertIn("uploading = true; updateShare();", self.app)
+        self.assertIn("uploading = false; updateShare();", self.app)
+
+    def test_open_view_snow_fills_raised_glass(self):
+        dy = dict(re.findall(r"(\w+): (-?[0-9.]+)", re.search(r"const OPEN_DY = \{(.*?)\}", self.g).group(1)))
+        self.assertEqual(dy["glass"], dy["figure"])  # the glass and what is inside it rise together
+        self.assertLess(float(dy["ring"]), 0)
+        self.assertLess(float(dy["base"]), float(dy["ring"]))
+        self.assertIn("this.parts.figure.add(this.points)", self.g)
+        self.assertIn("this.parts.figure.add(this.mound)", self.g)
+        self.assertIn("this.parts.glass.add(this.glass)", self.g)
+
+    def test_figure_fits_inside_glass(self):
+        R, FLOOR, MR = self.const("R"), self.const("FLOOR"), self.const("MOUND_R")
+        self.assertLessEqual(math.hypot(MR, FLOOR), R)  # mound rim is inside the sphere (glass centre = figure origin)
+        crest_low = FLOOR + self.const("MOUND_H") - 0.03  # crest with the largest negative noise
+        # sign: widest frame (1.7 + 0.12) with its lower corner 0.03 below the crest
+        self.assertLessEqual(math.hypot((1.7 + 0.12) / 2, crest_low - 0.03), R)
+        # cut-out: widest figure, feet sunk into the snow
+        self.assertLessEqual(math.hypot(self.const("CUT_MAX_W") / 2, crest_low - self.const("CUT_SINK")), R)
+
+    def test_snow_floor_follows_glass(self):
+        R = self.const("R")
+        lim = R - 0.08
+        self.assertIn("const SNOW_LIM = R - 0.08", self.g)
+        self.assertLess(lim, R)
+        step = self.g[self.g.index("  stepSnow("):self.g.index("  frame(now)")]
+        self.assertEqual(step.count("snowFloor("), 2)
+        self.assertNotIn("mound(", step)
+        floor_fn = self.func_body(self.g, "function snowFloor")
+        self.assertIn("Math.max(mound(x, z), -Math.sqrt(Math.max(0, SNOW_LIM * SNOW_LIM - x * x - z * z)))", floor_fn)
+        # a flake resting on that floor never lies outside the clamp radius
+        for r in [i * lim / 40 for i in range(40)]:
+            k = max(0, 1 - r * r / self.const("MOUND_R") ** 2)
+            floor = max(self.const("FLOOR") + self.const("MOUND_H") * k ** 1.5 - 0.03 * k,
+                        -math.sqrt(lim * lim - r * r))
+            self.assertLessEqual(math.hypot(r, floor), lim + 1e-9)
+
+    def test_glass_reflection_softened_and_moved(self):
+        body = re.search(r"new THREE\.MeshPhysicalMaterial\(\{(.*?)\}\)", self.g, re.S).group(1)
+        self.assertLessEqual(float(re.search(r"envMapIntensity:\s*([0-9.]+)", body).group(1)), 0.6)
+        for frag in ("transmission: 1", "clearcoat: 1", "ior: 1.5", "roughness: 0.05"):
+            self.assertIn(frag, body)
+        x, y, z = (float(v) for v in re.search(r"sun\.position\.set\((-?[0-9.]+), (-?[0-9.]+), (-?[0-9.]+)\)", self.g).groups())
+        self.assertLess(x, 0)  # light from the upper left, not from the camera side of the face
+        self.assertGreater(y, 0)
+        self.assertLess(z, abs(x))
+
+    def test_top_bar_stays_on_one_line_on_narrow_screens(self):
+        self.assertRegex(self.css, r"\.bar h1 \{[^}]*flex: none")
+        self.assertRegex(self.css, r"\.bar h1 \{[^}]*white-space: nowrap")
+        links = re.search(r"\.links \{([^}]*)\}", self.css).group(1)
+        self.assertIn("flex-wrap: nowrap", links)
+        self.assertIn("min-width: 0", links)
+        self.assertRegex(self.css, r"\.links a \{[^}]*white-space: nowrap")
+        self.assertRegex(self.css, r"#lang \{[^}]*max-width")
+        narrow = re.search(r"@media \(max-width: 360px\) \{(.*?)\n?\}(?= @media| $)", self.css).group(1)
+        self.assertRegex(narrow, r"\.links a \{[^}]*font-size")
+        self.assertRegex(narrow, r"#lang \{[^}]*font-size")
 
 
 if __name__ == "__main__":
