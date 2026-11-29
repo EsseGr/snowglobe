@@ -77,7 +77,8 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v20"', sw)  # bumped: home strip, shake permission and step 4 layout changed
+        self.assertIn('"snowglobe-v21"', sw)  # bumped: home strip title links to /shelf, home hides top-bar shelf link
+        self.assertNotIn('"snowglobe-v20"', sw)
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -315,7 +316,10 @@ class TestGiftExperience(test_server.Base):
         self.assertRegex(html, r'<h1><a href="%BASE%/" data-i18n="title">')
         for i in ("makeOwn", "homeLink", "homeCta"):
             self.assertRegex(html, rf'<a id="{i}"[^>]*href="%BASE%/new"', i)
-        self.assertRegex(html, r'<h2 id="homeTitle"[^>]*data-i18n="yourGlobes"')  # replaces the "all" link
+        # title links to the shelf; data-i18n lives on an inner span so setLang keeps the <a>
+        self.assertRegex(html, r'<h2 id="homeTitle"[^>]*><a [^>]*href="%BASE%/shelf"[^>]*><span data-i18n="yourGlobes"></span>')
+        self.assertNotRegex(html, r'<h2 id="homeTitle"[^>]*data-i18n')
+        self.assertRegex(html, r'<a id="shelfLink"[^>]*href="%BASE%/shelf"')
         self.assertRegex(html, r'<div id="homeStrip"[^>]*hidden')
         self.assertRegex(html, r'<a id="homeCta"[^>]*hidden')
         self.assertIn('name="sg-page" content="%PAGE%"', html)
@@ -351,6 +355,19 @@ class TestGiftExperience(test_server.Base):
     def test_home_hides_editor_panel_in_css(self):
         css = re.sub(r"\s+", " ", read("style.css"))
         self.assertIn("body.page-home .panel { display: none; }", css)
+
+    def test_home_hides_shelf_link_only_on_home(self):
+        css = re.sub(r"\s+", " ", read("style.css"))
+        self.assertIn("body.page-home #shelfLink { display: none; }", css)
+        for m in re.finditer(r"([^{}]*)\{[^}]*display: none[^}]*\}", css):
+            if "#shelfLink" in m.group(1):
+                self.assertIn("body.page-home", m.group(1))
+
+    def test_home_strip_title_keeps_link(self):
+        s = read("shelf.js")
+        strip = s[s.index("export function renderHomeStrip"):s.index("async function copyText")]
+        self.assertIn('.home-title [data-i18n]', strip)
+        self.assertNotIn('querySelector(".home-title")', strip)
 
     def test_home_i18n_keys(self):
         txt = read("i18n.js")
