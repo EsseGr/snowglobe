@@ -76,14 +76,21 @@ export function groupBySender(list) {
   return [...out.filter((g) => g.name), ...out.filter((g) => !g.name)];
 }
 
+// The globe's icon; old globes have none (404), so it falls back once to their photo.
 function thumb(base, id) {
   const img = document.createElement("img");
   img.className = "thumb";
   img.alt = "";
   img.loading = "lazy";
-  img.width = img.height = 48;
-  img.addEventListener("error", () => { img.hidden = true; });
-  img.src = `${base}/api/globes/${encodeURIComponent(id)}/photo`;
+  img.width = img.height = 192;
+  const api = `${base}/api/globes/${encodeURIComponent(id)}`;
+  let fellBack = false;
+  img.addEventListener("error", () => {
+    if (fellBack) { img.hidden = true; return; }
+    fellBack = true;
+    img.src = `${api}/photo`;
+  });
+  img.src = `${api}/icon?size=192`;
   return img;
 }
 
@@ -92,9 +99,20 @@ function row(e, { base, lang }) {
   const a = document.createElement("a");
   a.href = `${base}/g/${encodeURIComponent(e.id)}`;
   a.appendChild(thumb(base, e.id));
-  const span = document.createElement("span");
-  span.textContent = formatDate(e.saved, lang);
-  a.appendChild(span);
+  const label = document.createElement("span");
+  label.className = "thumb-label";
+  const who = e.from.trim();
+  if (who) {
+    const name = document.createElement("span");
+    name.className = "thumb-name";
+    name.textContent = who;
+    label.appendChild(name);
+  }
+  const date = document.createElement("span");
+  date.className = "thumb-date";
+  date.textContent = formatDate(e.saved, lang);
+  label.appendChild(date);
+  a.appendChild(label);
   li.appendChild(a);
   return li;
 }
@@ -122,7 +140,7 @@ function renderOutbox(root, { t, base, lang }) {
   const list = loadOutbox();
   if (!list.length) { empty(root, t("outboxEmpty")); return; }
   const ul = document.createElement("ul");
-  ul.className = "outbox";
+  ul.className = "outbox grid";
   for (const e of list) {
     const li = row(e, { base, lang });
     const url = new URL(`${base}/g/${encodeURIComponent(e.id)}`, location.origin).href;
@@ -159,6 +177,7 @@ function renderReceived(root, { t, base, lang }) {
     h.textContent = group.name || t("unknownSender");
     sec.appendChild(h);
     const ul = document.createElement("ul");
+    ul.className = "grid";
     for (const e of group.items) ul.appendChild(row(e, { base, lang }));
     sec.appendChild(ul);
     root.appendChild(sec);

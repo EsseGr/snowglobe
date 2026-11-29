@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v17"', sw)  # bumped for the per-globe icons and generic PNG icons
+        self.assertIn('"snowglobe-v18"', sw)  # bumped for the per-globe icons and generic PNG icons
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -403,8 +403,41 @@ class TestEditorSteps(unittest.TestCase):
         rev = gift[gift.index("const revealed"):gift.index('$("save").addEventListener')]
         self.assertIn('$("capture").hidden = false', rev)
         self.assertIn("onReveal: revealed", gift)
-        self.assertIn("if (saved()) { revealed(); return; }", gift)
+        # the frost starts on every visit, also when the globe is already on the shelf
+        self.assertNotIn("revealed(); return;", gift)
+        self.assertNotRegex(gift, r"if \(saved\(\)\)")
+        self.assertLess(gift.index('$("frost").hidden = false'), gift.index("initFrost("))
+        # after the wipe: save only if not on the shelf yet, never a disabled "saved" button
+        self.assertIn('$("save").hidden = saved()', rev)
+        self.assertNotIn("savedShelf", gift)
+        self.assertNotIn(".disabled", gift)
         self.assertIn('$("capture").hidden = false', self.func_body(self.app, "function initCaptureMenu"))
+
+    def test_gift_buttons_order_and_home_link(self):
+        html = self.html
+        ids = [html.index(f'id="{i}"') for i in ("save", "makeOwn", "a2hs")]
+        self.assertEqual(ids, sorted(ids))
+        m = re.search(r'<button id="a2hs"[^>]*>', html)
+        self.assertIn("linklike", m.group(0))
+        self.assertNotRegex(m.group(0), r"\b(pill|primary)\b")
+        self.assertRegex(read("style.css"), r"\.linklike \{[^}]*text-decoration: underline[^}]*min-height: 44px")
+        txt = read("i18n.js")
+        el = txt[txt.index("  el: {"):txt.index("  en: {")]
+        self.assertIn('addHome: "Βάλε την στην οθόνη του κινητού"', el)
+
+    def test_shelf_grid_thumbnails(self):
+        js = read("shelf.js")
+        self.assertIn("/icon?size=192", js)
+        self.assertIn("fellBack", js)  # one fallback only, no error loop
+        self.assertRegex(js, re.compile(r'addEventListener\("error".*?\.src = `\$\{api\}/photo`', re.S))
+        self.assertIn('ul.className = "grid"', js)
+        self.assertIn('ul.className = "outbox grid"', js)
+        self.assertIn("thumb-name", js)
+        self.assertIn("thumb-date", js)
+        css = re.sub(r"\s+", " ", read("style.css"))
+        grid = re.search(r"\.grid \{([^}]*)\}", css).group(1)
+        self.assertIn("repeat(auto-fill, minmax(96px, 1fr))", grid)
+        self.assertRegex(css, r"\.thumb \{[^}]*aspect-ratio: 1")
 
     def test_steps_focus_the_open_view(self):
         self.assertRegex(self.app, r'STEP_PART = \{ 1: "figure", 2: "figure", 3: "glass", 4: "ring", 5: undefined \}')

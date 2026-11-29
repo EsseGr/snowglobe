@@ -72,8 +72,8 @@ three.js is MIT licensed; its license is kept next to the vendored file in `app/
 ## Gift experience
 
 - The editor has an optional **From** field (sender name, up to 40 characters). It is stored with the globe as plain text; the server strips control and invisible characters and collapses spaces.
-- Opening `/g/<id>` shows the glass frosted; wipe it with a finger or the mouse. At about half cleared it fades away and a **Save to shelf** button appears. Links without a name show "A gift for you".
-- `/shelf` lists the saved globes grouped by sender. The shelf lives only in the recipient's browser (`localStorage`, key `sg-shelf`: id, name, date); nothing about it is sent to the server. Globes already on the shelf open without frost.
+- Opening `/g/<id>` shows the glass frosted; wipe it with a finger or the mouse. At about half cleared it fades away and a **Save to shelf** button appears (only if the globe is not on the shelf yet) next to "Make one too". The frost shows on every visit, also for globes already on the shelf. Links without a name show "A gift for you".
+- `/shelf` shows the saved globes as a grid of thumbnails (the globe's icon, or its photo for old globes), grouped by sender. The shelf lives only in the recipient's browser (`localStorage`, key `sg-shelf`: id, name, date); nothing about it is sent to the server.
 
 ## Home-screen app per globe
 
@@ -85,5 +85,5 @@ Every globe can be added to the home screen as its own app, with its own icon.
 - **If the upload fails**, the link still works. The globe keeps the generic icon and the editor shows a short note.
 - **Page**: `/g/<id>` links its own manifest (`/g/<id>/manifest.webmanifest`: `start_url` and `scope` are that globe, name "Χιονόμπαλα από <sender>" or "Χιονόμπαλα", its own 192/512 icons) and its own 512 as `apple-touch-icon`. Globes created before this feature, or without icons, get the generic icons.
 - **Generic icons**: `app/static/icon-180.png`, `icon-192.png`, `icon-512.png` (iPhone does not accept SVG). They are committed; regenerate them with `python3 scripts/make_icons.py` (standard library only).
-- **Button**: once the frost is gone, a small "Στην αρχική οθόνη" / "Add to home screen" button appears. Where the browser offers `beforeinstallprompt` (Chromium/Android) it opens the install dialog; on iPhone/iPad it shows the instruction Share → Add to Home Screen; elsewhere, and when the page already runs from the home screen, it stays hidden.
+- **Button**: once the frost is gone, a small link "Βάλε την στην οθόνη του κινητού" / "Put it on your phone's home screen" appears. Where the browser offers `beforeinstallprompt` (Chromium/Android) it opens the install dialog; on iPhone/iPad it shows the instruction Share → Add to Home Screen; elsewhere, and when the page already runs from the home screen, it stays hidden.
 - Installing needs HTTPS (or `localhost`), like the service worker. The crop of the globe is only checked by eye, not by the tests.
