@@ -312,6 +312,8 @@ export class Globe {
     try {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const room = new RoomEnvironment(this.renderer);
+      room.rotation.x = -0.35; // move the window reflection off the figure's face
+      room.updateMatrixWorld(true);
       this.scene.environment = pmrem.fromScene(room, 0.04).texture;
       pmrem.dispose();
       room.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });

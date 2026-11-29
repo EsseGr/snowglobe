@@ -454,10 +454,38 @@ class TestEditorSteps(unittest.TestCase):
         self.assertIn("flex-wrap: nowrap", links)
         self.assertIn("min-width: 0", links)
         self.assertRegex(self.css, r"\.links a \{[^}]*white-space: nowrap")
-        self.assertRegex(self.css, r"#lang \{[^}]*max-width")
+        # The old max-width cap on #lang clipped "Ελληνικά"; the select must keep its natural width.
         narrow = re.search(r"@media \(max-width: 360px\) \{(.*?)\n?\}(?= @media| $)", self.css).group(1)
+        lang = re.search(r"#lang \{([^}]*)\}", self.css).group(1)
+        self.assertIn("flex: none", lang)
+        self.assertNotIn("max-width", lang)
+        self.assertNotRegex(narrow, r"#lang \{[^}]*max-width")
+        self.assertNotRegex(self.css, r"#lang \{[^}]*min-width: 0")
+        anchors = re.search(r"\.links a \{([^}]*)\}", self.css).group(1)
+        for decl in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"):
+            self.assertIn(decl, anchors)
+        self.assertNotRegex(anchors, r"flex: none|flex-shrink: 0")
         self.assertRegex(narrow, r"\.links a \{[^}]*font-size")
         self.assertRegex(narrow, r"#lang \{[^}]*font-size")
+
+    def test_language_select_fits_from_320px(self):
+        # Rough width budget with conservative em-per-character constants.
+        blocks = {"el": self.i18n[self.i18n.index("  el: {"):self.i18n.index("  en: {")],
+                  "en": self.i18n[self.i18n.index("  en: {"):]}
+        names = [re.search(r'_name: "([^"]+)"', b).group(1) for b in blocks.values()]
+        for lang, block in blocks.items():
+            title = re.search(r'\btitle: "([^"]+)"', block).group(1)
+            for width, select_px in ((320, 12.8), (375, 16)):
+                h1 = len(title) * 0.62 * 17.6
+                select = max(len(n) for n in names) * 0.58 * select_px + 24
+                self.assertLessEqual(h1 + 8 + select, width - 24, (lang, width))
+
+    def test_environment_room_tilted_before_pmrem(self):
+        rot = self.g.index("room.rotation.x = -0.35")
+        upd = self.g.index("room.updateMatrixWorld(true)")
+        gen = self.g.index("pmrem.fromScene(room")
+        self.assertLess(rot, upd)
+        self.assertLess(upd, gen)
 
 
 if __name__ == "__main__":
