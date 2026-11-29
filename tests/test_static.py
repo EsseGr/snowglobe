@@ -278,6 +278,10 @@ class TestGiftExperience(test_server.Base):
         self.assertNotIn("#eef3ff", m.group(0))
         self.assertIn("color: #1b2438", m.group(0))
 
+    def test_home_hides_editor_panel_in_css(self):
+        css = re.sub(r"\s+", " ", read("style.css"))
+        self.assertIn("body.page-home .panel { display: none; }", css)
+
     def test_home_i18n_keys(self):
         txt = read("i18n.js")
         el = txt[txt.index("  el: {"):txt.index("  en: {")]
