@@ -77,7 +77,7 @@ class TestStaticSources(unittest.TestCase):
     def test_service_worker_and_css(self):
         sw = read("sw.js")
         self.assertIn("/static/vendor/RoomEnvironment.js", sw)
-        self.assertIn('"snowglobe-v11"', sw)  # bumped for the piece picker, ring and premium badges
+        self.assertIn('"snowglobe-v12"', sw)  # bumped for the subtle Back button on the last step
         self.assertIn("38vh", read("style.css"))
 
     def test_outbox_actions_on_own_row(self):
@@ -335,6 +335,20 @@ class TestEditorSteps(unittest.TestCase):
     def func_body(self, src, head):
         i = src.index(head)
         return src[i:src.index("\n}\n", i)]
+
+    def test_back_is_subtle_only_on_last_step(self):
+        body = self.func_body(self.app, "function showStep")
+        self.assertIn('$("back").classList.toggle("subtle", step === STEPS)', body)
+        back = re.search(r'<button[^>]*id="back"[^>]*>', self.html).group(0)
+        self.assertNotIn("subtle", back)
+
+    def test_subtle_back_stays_accessible(self):
+        rule = re.search(r"\.nav button\.subtle \{([^}]*)\}", self.css).group(1)
+        self.assertRegex(rule, r"background:\s*transparent")
+        self.assertGreaterEqual(int(re.search(r"min-height:\s*(\d+)px", rule).group(1)), 44)
+        self.assertNotIn("outline", rule)
+        focus = re.search(r"\.nav button\.subtle:focus-visible \{([^}]*)\}", self.css).group(1)
+        self.assertRegex(focus, r"outline:\s*(?!none|0)\S+")
 
     def test_html_has_four_steps(self):
         steps = re.findall(r'<section class="step" data-step="(\d)"([^>]*)>(.*?)</section>', self.html, re.S)
